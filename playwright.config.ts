@@ -15,6 +15,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4174/',
     trace: 'retain-on-failure',
+    // Straight to Bravo at the end of a game: the celebration has its own tests.
+    reducedMotion: 'reduce',
   },
   projects: [
     {

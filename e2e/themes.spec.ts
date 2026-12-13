@@ -31,8 +31,9 @@ test('the game table follows a theme change mid-game', async ({ page }) => {
   expect(await table()).toBe('rgb(46, 90, 75)');
   expect(await board()).toBe(0x386a59);
   await page.evaluate(() => (window as any).recolle.setTheme('labo'));
-  expect(await table()).toBe('rgb(221, 225, 228)');
-  expect(await board()).toBe(0xf3f4f6);
+  // The page's colours may change over a frame or two.
+  await expect.poll(table).toBe('rgb(221, 225, 228)');
+  await expect.poll(board).toBe(0xf3f4f6);
 });
 
 test('the format follows the screen', async ({ page }, info) => {
