@@ -288,6 +288,12 @@ export class GameView {
 
   // ------------------------------------------------------------ layout
 
+  private largest?: number;
+  private largestPiece() {
+    this.largest ??= Math.max(...this.board.def.pieces.map((p) => Math.max(p.bounds.w, p.bounds.h)));
+    return this.largest;
+  }
+
   private pieceSize() {
     const def = this.board.def;
     return Math.min(def.pieceWidth, def.pieceHeight);
@@ -364,7 +370,8 @@ export class GameView {
     const def = this.board.def;
     this.trayShown = this.board.tray.filter((id) => !this.edgesOnly || isEdgePiece(def.pieces[id], def));
     const shown = new Set(this.trayShown);
-    const fit = (this.trayCell * 0.84) / (Math.max(def.pieceWidth, def.pieceHeight) * 1.3 + 2 * this.pad);
+    // Sized on the biggest piece, so free shapes fit their cell too.
+    const fit = (this.trayCell * 0.94) / (this.largestPiece() + 2 * this.pad);
     for (const id of this.board.tray) {
       const sprite = this.sprites[id];
       sprite.visible = shown.has(id);

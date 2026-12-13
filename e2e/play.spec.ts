@@ -1,43 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createPuzzle, drag as dragTo, waitForGame } from './helpers';
-
-interface Move {
-  from: { x: number; y: number };
-  to: { x: number; y: number };
-}
-
-/**
- * Finds the next drag that solves one piece, in page coordinates: from a
- * point inside a free piece to where that point belongs on the board.
- * It goes through the debug hook, but the drag itself is a real pointer drag.
- */
-function nextMove(page: Page): Promise<Move | null> {
-  return page.evaluate(() => {
-    // Private members are reachable at runtime; this is test-only code.
-    const { board, view } = (window as any).recolle;
-    if (board.isComplete()) return null;
-    view.fitView();
-    const rect = view.app.canvas.getBoundingClientRect();
-    const s = view.world.scale.x;
-    const toPage = (wx: number, wy: number) => ({
-      x: rect.left + view.world.x + wx * s,
-      y: rect.top + view.world.y + wy * s,
-    });
-    const { pieceWidth: pw, pieceHeight: ph, pieces } = board.def;
-    // Topmost free piece first, so nothing covers the point we grab.
-    const order: number[] = view.pieceLayer.children.map((c: unknown) => view.spriteId.get(c)).reverse();
-    for (const id of order) {
-      const p = pieces[id];
-      const homeX = (p.col + 0.5) * pw;
-      const homeY = (p.row + 0.5) * ph;
-      const nowX = homeX + board.x(id) - p.bounds.x;
-      const nowY = homeY + board.y(id) - p.bounds.y;
-      if (view.pieceAt({ x: nowX, y: nowY }) !== id) continue;
-      return { from: toPage(nowX, nowY), to: toPage(homeX, homeY) };
-    }
-    throw new Error('No free piece can be grabbed');
-  });
-}
+import { createPuzzle, drag as dragTo, nextMove, waitForGame, type Move } from './helpers';
 
 const drag = (page: Page, { from, to }: Move) => dragTo(page, from, to);
 

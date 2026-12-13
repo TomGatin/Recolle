@@ -13,6 +13,8 @@ export interface PuzzleRecord {
   thumb: Blob;
   params: PuzzleParams;
   state?: BoardState;
+  /** Taquin and swap: the tile in each cell, and the moves made so far. */
+  tiles?: { tiles: number[]; moves: number };
   /** Total play time, in milliseconds. */
   elapsedMs: number;
   progress: number;

@@ -11,7 +11,7 @@ import { libraryScreen } from './ui/library';
 import type { Screen } from './ui/dom';
 import { homeScreen } from './ui/home';
 import { watchLayout } from './ui/layout';
-import { playScreen } from './ui/play';
+import { gameScreen } from './ui/game';
 
 const root = document.getElementById('app')!;
 let current: Screen | undefined;
@@ -54,7 +54,7 @@ function openCreate(file: File, origin?: PictureOrigin) {
         onBack: back,
         onCreated: (id) => {
           history.replaceState({ screen: 'play' }, '');
-          show(playScreen(id, playActions));
+          show(gameScreen(id, playActions));
         },
       },
       origin,
@@ -92,7 +92,7 @@ async function takeSharedImage(): Promise<File | undefined> {
 
 const playActions = {
   onBack: back,
-  onReload: (id: string) => show(playScreen(id, playActions)),
+  onReload: (id: string) => show(gameScreen(id, playActions)),
 };
 
 function openAppearance() {
@@ -102,7 +102,7 @@ function openAppearance() {
 
 function openPlay(id: string) {
   history.pushState({ screen: 'play' }, '');
-  show(playScreen(id, playActions));
+  show(gameScreen(id, playActions));
 }
 
 window.addEventListener('popstate', () => goHome());
