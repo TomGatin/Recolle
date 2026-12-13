@@ -1,24 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
-
-const PHOTO = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url));
-
-/** Waits until a game is on screen and its debug hook is ready. */
-async function waitForGame(page: Page) {
-  await page.waitForFunction(() => (window as any).recolle?.board, undefined, { timeout: 15_000 });
-  await expect(page.locator('.loading')).toBeHidden();
-}
-
-/** Imports the fixture photo and creates a 12-piece puzzle. */
-async function createPuzzle(page: Page) {
-  await page.goto('./?debug');
-  await page.locator('input[type=file]').setInputFiles(PHOTO);
-  await page.getByRole('button', { name: '12', exact: true }).click();
-  const go = page.getByRole('button', { name: /Créer le puzzle/ });
-  await expect(go).toBeEnabled();
-  await go.click();
-  await waitForGame(page);
-}
+import { createPuzzle, drag as dragTo, waitForGame } from './helpers';
 
 interface Move {
   from: { x: number; y: number };
@@ -58,13 +39,7 @@ function nextMove(page: Page): Promise<Move | null> {
   });
 }
 
-async function drag(page: Page, { from, to }: Move) {
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
-  await page.mouse.move(to.x, to.y, { steps: 4 });
-  await page.mouse.up();
-}
+const drag = (page: Page, { from, to }: Move) => dragTo(page, from, to);
 
 const progress = (page: Page) => page.evaluate(() => (window as any).recolle.board.progress() as number);
 
