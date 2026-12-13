@@ -1,5 +1,6 @@
 import { Application, BlurFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { flatten, pointInPolygon, type Pt } from '../generator/geometry';
+import { flatten, pointInPolygon, type Cubic, type Pt } from '../generator/geometry';
+import { cutLines } from '../generator/puzzle';
 import type { GameLook } from '../theme/themes';
 import { Board, type SnapResult } from './board';
 import { pieceTextureScale, renderPiece } from './textures';
@@ -131,9 +132,28 @@ export class GameView {
       const m = frame.margin * size;
       g.roundRect(-m, -m, W + 2 * m, H + 2 * m, frame.radius * size).fill({ color: frame.color });
     }
-    g.rect(0, 0, W, H)
-      .fill({ color: fill })
-      .stroke({ color: line.color, alpha: line.alpha, width: line.width * size });
+    g.rect(0, 0, W, H).fill({ color: fill });
+    if (line.alpha > 0) g.stroke({ color: line.color, alpha: line.alpha, width: line.width * size });
+    const { dieline, cropMarks, slots } = look.board;
+    if (slots) {
+      for (const p of def.pieces) traceCubics(g, p.outline);
+      g.stroke({ color: slots.stroke, width: slots.width * size });
+    }
+    if (dieline) {
+      for (const l of cutLines(def)) traceCubics(g, l, false);
+      g.stroke({ color: dieline.color, alpha: dieline.alpha, width: dieline.width * size });
+    }
+    if (cropMarks) {
+      const o = cropMarks.offset * size;
+      const l = cropMarks.length * size;
+      for (const [x, sx] of [[0, -1], [W, 1]]) {
+        for (const [y, sy] of [[0, -1], [H, 1]]) {
+          g.moveTo(x + sx * o, y).lineTo(x + sx * (o + l), y);
+          g.moveTo(x, y + sy * o).lineTo(x, y + sy * (o + l));
+        }
+      }
+      g.stroke({ color: cropMarks.color, width: 0.012 * size });
+    }
 
     const sh = look.shadow;
     for (const s of this.shadows) s.tint = sh.color;
@@ -344,6 +364,13 @@ export class GameView {
     this.cb.onChange(result);
     if (this.board.isComplete()) this.cb.onComplete();
   }
+}
+
+/** Adds a run of cubics to the current Graphics path. */
+function traceCubics(g: Graphics, cubics: Cubic[], closed = true) {
+  g.moveTo(cubics[0][0].x, cubics[0][0].y);
+  for (const [, c1, c2, p] of cubics) g.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, p.x, p.y);
+  if (closed) g.closePath();
 }
 
 function makeGhost(image: CanvasImageSource, W: number, H: number): HTMLCanvasElement {
