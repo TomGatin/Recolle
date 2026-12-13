@@ -1,5 +1,8 @@
 import { Board } from '../game/board';
-import { GameView } from '../game/view';
+import { GameView, reducedMotion } from '../game/view';
+import { ReplayPlayer } from '../game/player';
+import { throwConfetti } from '../fx/confetti';
+import { chime } from '../fx/sound';
 import { generatePuzzle } from '../generator/puzzle';
 import { createRng, randomSeed } from '../generator/rng';
 import { getPuzzle, getSetting, savePuzzle, setSetting, type PuzzleRecord } from '../storage/db';
@@ -55,6 +58,9 @@ export function playScreen(id: string, actions: PlayActions): Screen {
         <form method="dialog"><button class="primary">Fermer</button></form>
       </dialog>
       <div class="loading"><div class="spinner"></div><span>Découpage des pièces…</span></div>
+      <div class="celebration" hidden>
+        <button class="secondary skip">Passer</button>
+      </div>
       <div class="win" hidden>
         <div class="win-card">
           <h2 class="display">Bravo !</h2>
@@ -79,6 +85,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   let destroyed = false;
   let activeSince: number | undefined;
   let saveTimer: number | undefined;
+  /** The end of the game is being celebrated (and maybe replayed): the board is not the saved one. */
+  let celebrating = false;
+  let player: ReplayPlayer | undefined;
+  let confettiColours: string[] = [];
 
   const gift = giftControls(() => rec);
   $(el, '.gift-slot').replaceWith(gift.button);
@@ -106,7 +116,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   const saveNow = async () => {
     window.clearTimeout(saveTimer);
     saveTimer = undefined;
-    if (!rec || !board) return;
+    if (!rec || !board || celebrating) return;
     rec.state = board.state;
     rec.progress = board.progress();
     rec.elapsedMs = elapsed();
@@ -157,6 +167,59 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     ghostRow.hidden = !toggle(ghostBtn);
     showGhost();
   });
+  /** Brings the board back to the won game and shows Bravo. */
+  let wonState: Board['state'] | undefined;
+  const endCelebration = () => {
+    if (!celebrating) return;
+    celebrating = false;
+    player?.pause();
+    player = undefined;
+    if (board && view && wonState) {
+      board.load(structuredClone(wonState));
+      view.refresh(board.def.pieces.map((p) => p.id));
+      view.reveal(true);
+    }
+    $(el, '.celebration').hidden = true;
+    updateStats();
+    showWin();
+  };
+  const pauseFor = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+
+  /**
+   * The end of a game: the picture shows whole, confetti and a chime, then the
+   * game plays again sped up, then Bravo. A touch anywhere skips to Bravo.
+   */
+  const celebrate = async () => {
+    if (!rec || !board || !view) return showWin();
+    const v = view;
+    const b = board;
+    const calm = reducedMotion();
+    wonState = structuredClone(b.state);
+    celebrating = true;
+    $(el, '.celebration').hidden = false;
+    chime();
+    if (!calm) void throwConfetti(confettiColours);
+    await v.reveal();
+    await pauseFor(calm ? 300 : 1400);
+    const log = rec.replay;
+    if (celebrating && !calm && log && log.events.length > 3) {
+      v.unreveal();
+      const p = new ReplayPlayer(b, v, log, { min: 5_000, max: 10_000 });
+      player = p;
+      p.rewind();
+      v.fitView();
+      await new Promise<void>((done) => {
+        p.onEnd = done;
+        p.play();
+      });
+      if (!celebrating) return;
+      await v.reveal();
+      await pauseFor(700);
+    }
+    endCelebration();
+  };
+  $(el, '.celebration').addEventListener('click', endCelebration);
+
   ghostAlpha.addEventListener('input', showGhost);
   ghostAlpha.addEventListener('change', () => setSetting('ghostOpacity', Number(ghostAlpha.value)));
   const edgesBtn = $(el, '.edges');
@@ -238,7 +301,9 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     // Every move is kept, to watch the game again once it is done.
     if (rec.replay && !rec.completedAt) board.recorder = { log: rec.replay, now: elapsed };
     // Shown before La boîte is laid out, so its size already counts them.
-    showColours(colourGroups(def, bitmap));
+    const groups = colourGroups(def, bitmap);
+    showColours(groups);
+    confettiColours = confettiPalette(groups.map((g) => g.rgb));
     const label = $(el, '.loading span');
     const trayCount = $(el, '.tray-count');
     const v = await GameView.create({
@@ -257,10 +322,11 @@ export function playScreen(id: string, actions: PlayActions): Screen {
         onComplete: () => {
           pause();
           rec!.completedAt = Date.now();
-          saveNow();
+          board!.recorder = undefined;
+          // Saved before the celebration's replay moves the pieces around.
+          void saveNow().then(celebrate);
           if (rec!.dailyDate) markDailyDone(rec!.dailyDate);
           updateStats();
-          showWin();
         },
         onTray: (n) => (trayCount.textContent = n === 0 ? 'vide' : n === 1 ? '1 pièce' : `${n} pièces`),
       },
@@ -285,7 +351,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     $(el, '.loading').hidden = true;
     resume();
     updateStats();
-    if (rec.completedAt) showWin();
+    if (rec.completedAt) {
+      void v.reveal(true);
+      showWin();
+    }
   })();
 
   return {
@@ -293,6 +362,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     destroy: () => {
       destroyed = true;
       pause();
+      if (celebrating) endCelebration();
       saveNow();
       window.clearInterval(tick);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -319,6 +389,13 @@ interface ColourGroup {
 }
 
 /** Pieces grouped by their main colour; colours with the same name go together. */
+/** The picture's own colours, brightened, plus the theme's accent: festive but on topic. */
+function confettiPalette(rgbs: Rgb[]): string[] {
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#f5c518';
+  const lift = (c: number) => Math.round(c + (255 - c) * 0.25);
+  return [accent, '#ffffff', ...rgbs.map(([r, g, b]) => `rgb(${lift(r)} ${lift(g)} ${lift(b)})`)];
+}
+
 function colourGroups(def: ReturnType<typeof generatePuzzle>, bitmap: ImageBitmap): ColourGroup[] {
   try {
     const px = samplePixels(bitmap);
