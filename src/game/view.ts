@@ -1,4 +1,5 @@
-import { Application, BlurFilter, Container, Culler, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
+import { Application, BlurFilter, Container, Culler, FillGradient, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
+import * as sound from '../fx/sound';
 import { flatten, pointInPolygon, type Cubic, type Pt } from '../generator/geometry';
 import { cutLines, isEdgePiece } from '../generator/puzzle';
 import { createRng } from '../generator/rng';
@@ -83,6 +84,14 @@ export class GameView {
   private boardShape = new Graphics();
   private shadowBlur = new BlurFilter({ strength: 0, quality: 3 });
   private ghost?: Sprite;
+  /** Effects drawn over the pieces: sparkles, the finished picture and its shine. */
+  private fxLayer = new Container();
+  private revealSprite?: Sprite;
+  private revealMask = new Graphics();
+  private shine = new Graphics();
+  /** Running animations, stepped once per frame while any is alive. */
+  private anims = new Set<(now: number) => boolean>();
+  private animating = false;
   private sprites: Sprite[] = [];
   private shadows: Sprite[] = [];
   private spriteId = new Map<unknown, number>();
@@ -166,7 +175,7 @@ export class GameView {
     this.app.canvas.classList.add('game-canvas');
     this.app.canvas.style.touchAction = 'none';
 
-    this.world.addChild(this.boardLayer, this.lockedLayer, this.shadowLayer, this.pieceLayer);
+    this.world.addChild(this.boardLayer, this.lockedLayer, this.shadowLayer, this.pieceLayer, this.fxLayer);
     this.tableRoot.addChild(this.world);
     this.tableRoot.mask = this.tableMask;
     this.trayRoot.addChild(this.trayContent);
@@ -181,6 +190,15 @@ export class GameView {
     this.ghost.height = H;
     this.ghost.visible = false;
     this.boardLayer.addChild(this.ghost);
+    // The finished picture, faded in over the pieces at the end; it uses the ghost's texture.
+    this.revealSprite = new Sprite(this.ghost.texture);
+    this.revealSprite.width = W;
+    this.revealSprite.height = H;
+    this.revealSprite.visible = false;
+    this.revealMask.rect(0, 0, W, H).fill(0xffffff);
+    this.shine.mask = this.revealMask;
+    this.shine.visible = false;
+    this.fxLayer.addChild(this.revealSprite, this.revealMask, this.shine);
 
     // All the pieces are cut into a few big textures (an atlas), in a worker.
     const atlas = planAtlas(def, this.budget);
@@ -311,7 +329,146 @@ export class GameView {
     this.requestRender();
   }
 
+  // ------------------------------------------------------------ effects
+
+  /** Steps an animation every frame until it returns false. */
+  private animate(step: (now: number) => boolean) {
+    this.anims.add(step);
+    if (this.animating) return;
+    this.animating = true;
+    const tick = (now: number) => {
+      for (const a of this.anims) if (!a(now)) this.anims.delete(a);
+      this.requestRender();
+      if (this.anims.size) requestAnimationFrame(tick);
+      else this.animating = false;
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** A joined group bounces, and a few sparks fly from it. */
+  pulse(ids: readonly number[], placed = false): void {
+    if (reducedMotion() || ids.length === 0) return;
+    const def = this.board.def;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const id of ids) {
+      const b = def.pieces[id].bounds;
+      x0 = Math.min(x0, this.board.x(id));
+      y0 = Math.min(y0, this.board.y(id));
+      x1 = Math.max(x1, this.board.x(id) + b.w);
+      y1 = Math.max(y1, this.board.y(id) + b.h);
+    }
+    // Big groups do not bounce (it would shake the whole picture): only the sparks.
+    // Each piece grows from the group's centre, so the group grows as one.
+    const gx = (x0 + x1) / 2;
+    const gy = (y0 + y1) / 2;
+    const bounce = (ids.length <= 12 ? ids : []).map((id) => {
+      const sp = this.sprites[id];
+      return { sp, x: sp.x, y: sp.y };
+    });
+    const size = this.pieceSize();
+    const sparks = Array.from({ length: placed ? 14 : 9 }, (_, i) => {
+      const g = new Graphics().circle(0, 0, size * 0.035).fill({ color: placed ? 0xfff2b0 : 0xffffff });
+      g.blendMode = 'add';
+      const a = (i / (placed ? 14 : 9)) * Math.PI * 2 + Math.random() * 0.5;
+      const r0 = Math.min(x1 - x0, y1 - y0) * 0.35;
+      g.position.set((x0 + x1) / 2 + Math.cos(a) * r0, (y0 + y1) / 2 + Math.sin(a) * r0);
+      this.fxLayer.addChild(g);
+      return { g, dx: Math.cos(a), dy: Math.sin(a) };
+    });
+    const t0 = performance.now();
+    const dur = 420;
+    this.animate((now) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const b = k < 0.45 ? Math.sin((k / 0.45) * Math.PI) : 0;
+      const z = 1 + 0.05 * b;
+      for (const { sp, x, y } of bounce) {
+        // Picked up again meanwhile: the drag owns it now.
+        if (sp.parent === this.floatWorld || sp.parent === this.trayContent) continue;
+        sp.scale.set(this.baseScale * z);
+        sp.position.set(gx + (x - gx) * z, gy + (y - gy) * z);
+      }
+      for (const sp of sparks) {
+        sp.g.x += sp.dx * size * 0.012 * (1 - k);
+        sp.g.y += sp.dy * size * 0.012 * (1 - k);
+        sp.g.alpha = 1 - k;
+        sp.g.scale.set(1 - 0.6 * k);
+      }
+      if (k < 1) return true;
+      for (const sp of sparks) sp.g.destroy();
+      if (placed) this.refreshLockedCache();
+      return false;
+    });
+  }
+
+  /**
+   * The finished picture fades in over the pieces, hiding the cuts, then a
+   * beam of light sweeps across it. Resolves once it is done.
+   */
+  reveal(instant = false): Promise<void> {
+    const pic = this.revealSprite;
+    if (!pic) return Promise.resolve();
+    if (instant) {
+      pic.visible = true;
+      pic.alpha = 1;
+      this.shine.visible = false;
+      this.requestRender();
+      return Promise.resolve();
+    }
+    const { width: W, height: H } = this.board.def.params;
+    pic.visible = true;
+    pic.alpha = 0;
+    const calm = reducedMotion();
+    const fade = calm ? 400 : 700;
+    const sweep = calm ? 0 : 900;
+    const band = Math.max(W, H) * 0.25;
+    const gradient = new FillGradient({
+      type: 'linear',
+      start: { x: 0, y: 0 },
+      end: { x: 1, y: 0 },
+      colorStops: [
+        { offset: 0, color: 'rgba(255,255,255,0)' },
+        { offset: 0.5, color: 'rgba(255,255,255,0.55)' },
+        { offset: 1, color: 'rgba(255,255,255,0)' },
+      ],
+    });
+    this.shine.clear().rect(-band / 2, -H - W, band, (H + W) * 2).fill(gradient);
+    this.shine.rotation = 0.5;
+    this.shine.blendMode = 'add';
+    const t0 = performance.now();
+    return new Promise((done) => {
+      this.animate((now) => {
+        const t = now - t0;
+        pic.alpha = Math.min(1, t / fade);
+        if (sweep && t > fade * 0.6) {
+          const k = Math.min(1, (t - fade * 0.6) / sweep);
+          this.shine.visible = k < 1;
+          this.shine.position.set(-band + (W + 2 * band) * k, H / 2);
+        }
+        if (t < (sweep ? fade * 0.6 + sweep : fade)) return true;
+        this.shine.visible = false;
+        done();
+        return false;
+      });
+    });
+  }
+
+  /** Back to the pieces (before a replay). */
+  unreveal(): void {
+    if (this.revealSprite) this.revealSprite.visible = false;
+    this.shine.visible = false;
+    this.requestRender();
+  }
+
+  /** The game board's rectangle on the screen, for effects drawn by the page. */
+  boardOnScreen(): DOMRect {
+    const r = this.app.canvas.getBoundingClientRect();
+    const s = this.world.scale.x;
+    const { width: W, height: H } = this.board.def.params;
+    return new DOMRect(r.left + this.world.x, r.top + this.world.y, W * s, H * s);
+  }
+
   destroy(): void {
+    this.anims.clear();
     for (const off of this.cleanup) off();
     this.app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
   }
@@ -729,7 +886,12 @@ export class GameView {
     const { gid, result } = this.board.drop(drag.gid, tol);
     for (const m of this.board.membersOf(gid)) this.home(m);
     if (result.locked) this.refreshLockedCache();
-    if (result.merged > 0 || result.locked) navigator.vibrate?.(result.locked ? 25 : 12);
+    if (result.merged > 0 || result.locked) {
+      navigator.vibrate?.(result.locked ? 25 : 12);
+      if (result.locked) sound.lock();
+      else sound.snap();
+      this.pulse(this.board.membersOf(gid), result.locked);
+    }
     this.requestRender();
     this.cb.onChange(result);
     if (this.board.isComplete()) this.cb.onComplete();
@@ -743,8 +905,12 @@ function traceCubics(g: Graphics, cubics: Cubic[], closed = true) {
   if (closed) g.closePath();
 }
 
+/** The system's "reduce motion" setting. */
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 function makeGhost(image: CanvasImageSource, W: number, H: number): HTMLCanvasElement {
-  const s = Math.min(1, 1024 / Math.max(W, H));
+  // Also the finished picture shown at the end, so sharp enough for a tablet.
+  const s = Math.min(1, 2048 / Math.max(W, H));
   const c = document.createElement('canvas');
   c.width = Math.round(W * s);
   c.height = Math.round(H * s);

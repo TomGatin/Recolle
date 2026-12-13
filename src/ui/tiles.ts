@@ -7,6 +7,9 @@ import { $, formatDuration, html, type Screen } from './dom';
 import { ICONS } from './icons';
 import { giftControls, giftWords } from './gift';
 import { keepScreenOn } from './wakelock';
+import { throwConfetti } from '../fx/confetti';
+import * as sound from '../fx/sound';
+import { reducedMotion } from '../game/view';
 import type { PlayActions } from './play';
 
 /**
@@ -173,15 +176,45 @@ export function tilesScreen(rec: PuzzleRecord, actions: PlayActions): Screen {
     $(el, '.win').hidden = false;
   };
 
+  /** Tiles at their place, to notice the ones a move has just brought home. */
+  const homes = () => new Set(state.tiles.flatMap((t, cell) => (t === cell ? [t] : [])));
+  let wasHome = homes();
+
   const afterMove = () => {
     layout();
     updateStats();
+    const now = homes();
+    const arrived = [...now].filter((t) => !wasHome.has(t));
+    wasHome = now;
+    if (arrived.length) {
+      sound.lock();
+      if (!reducedMotion()) {
+        for (const t of arrived) {
+          const b = buttons[t];
+          b.classList.remove('landed');
+          void b.offsetWidth; // restart the animation
+          b.classList.add('landed');
+        }
+      }
+    } else sound.slide();
     if (solved()) {
       pause();
       rec.completedAt = Date.now();
       save();
-      showWin();
+      celebrate();
     } else save();
+  };
+
+  /** Confetti, a chime and a gleam on the picture, then Bravo. */
+  const celebrate = () => {
+    const calm = reducedMotion();
+    sound.chime();
+    if (!calm) {
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#f5c518';
+      void throwConfetti([accent, '#ffffff', '#ff8fa3', '#7cc6fe', '#a5e887', '#ffd166']);
+      board.classList.add('shine');
+    }
+    window.setTimeout(showWin, calm ? 300 : 1800);
   };
 
   board.addEventListener('click', (e) => {
