@@ -3,6 +3,7 @@ import { randomSeed } from '../generator/rng';
 import { type CropRect, loadImage, prepareImage } from '../image/process';
 import { savePuzzle } from '../storage/db';
 import { $, html, type Screen } from './dom';
+import { ICONS } from './icons';
 
 const RATIOS: Array<{ label: string; value: number | null }> = [
   { label: 'Photo', value: null },
@@ -42,8 +43,8 @@ export function createScreen(file: File, actions: CreateActions): Screen {
   const el = html(`
     <div class="screen create">
       <header class="top">
-        <button class="icon back" aria-label="Retour">←</button>
-        <h1>Nouveau puzzle</h1>
+        <button class="icon back" aria-label="Retour">${ICONS.back}</button>
+        <h1 class="display">Nouveau puzzle</h1>
       </header>
       <div class="crop-area"><canvas></canvas><p class="hint">Glisse pour cadrer</p></div>
       <section class="opts">
