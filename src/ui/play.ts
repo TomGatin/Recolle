@@ -198,9 +198,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     celebrating = true;
     $(el, '.celebration').hidden = false;
     chime();
-    if (!calm) void throwConfetti(confettiColours);
+    const party = calm ? Promise.resolve() : throwConfetti(confettiColours);
     await v.reveal();
-    await pauseFor(calm ? 300 : 1400);
+    // The replay starts once the streamers have come down.
+    await Promise.all([pauseFor(calm ? 300 : 1400), party]);
     const log = rec.replay;
     if (celebrating && !calm && log && log.events.length > 3) {
       v.unreveal();

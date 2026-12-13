@@ -22,7 +22,7 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 - Snapping, groups of joined pieces, autosave, resume where you left off.
 - **La boîte**, the piece tray: drag a loose piece into it to tidy the table, drag it back out, or put every loose piece away with **Tout ranger**. A column beside the table on a landscape tablet, a strip below it elsewhere.
 - Colour filter: buttons above La boîte, one per main colour of the picture, show only the pieces of that colour.
-- The end of a game: the finished picture fades in over the pieces and a gleam sweeps it, confetti fly in the picture's colours and a chime plays; then the game plays again sped up (5 to 10 seconds) on the table, then Bravo. **Passer**, or a touch anywhere, goes straight to Bravo. With the system's "reduce motion", only the fade remains.
+- The end of a game: the finished picture fades in over the pieces and a gleam sweeps it, two ribbon cannons fire streamers and confetti in the picture's colours and a music-box chime plays; then the game plays again sped up (5 to 10 seconds) on the table, then Bravo. **Passer**, or a touch anywhere, goes straight to Bravo. With the system's "reduce motion", only the fade remains.
 - Joining pieces gives feedback: the group bounces, sparks fly, a soft wooden knock plays (brighter when a piece reaches its place). Sounds are made on the fly with Web Audio (no files) and can be turned off in Apparence.
 - **Revoir la partie**: every move is recorded; after the win the game plays again sped up (8 to 40 seconds), and can be saved as a video (WebM, shared or downloaded).
 - **Offrir**: a puzzle can be given. It leaves as a PNG picture (the blurred photo with "Un puzzle pour toi"), with the puzzle hidden inside it in private PNG chunks, plus an optional name and message shown at the end. Android only shares pictures, videos and documents between apps, so a picture can travel by message or e-mail. The person who gets it opens it with "Share → Recolle" or with "Nouveau puzzle": the puzzle starts straight away, its card stays blurred until it is done. Messaging apps that recompress photos remove the hidden puzzle, so the card asks to send it as a file.
@@ -93,7 +93,7 @@ Once installed, the app works without a network connection.
 | `src/generator/` | Procedural cutting. Edges are Bézier curves (Draradech's method), shared by two neighbouring pieces. Free shapes and hexagons (`cells.ts`) are the Voronoi cells (d3-delaunay) of relaxed random points or of a honeycomb, with the same tabs on long enough edges. Also exports a puzzle's cuts as die lines. |
 | `src/modes/` | Pure logic of the taquin (solvable mixing, sliding) and of swap. |
 | `src/image/analyze.ts` | Picture analysis on a 160 px copy: Sobel detail map, coarse detail grid for the adaptive cut, k-means palette, colour of each piece, difficulty and colour names. |
-| `src/fx/` | Sounds synthesised with Web Audio (`sound.ts`) and confetti (`confetti.ts`, physics tested apart from drawing). |
+| `src/fx/` | Sounds synthesised with Web Audio (`sound.ts`) and ribbon cannons with confetti (`confetti.ts`, physics tested apart from drawing). |
 | `src/game/player.ts` | Plays a recorded game again (shared by the end of a game and Revoir la partie). |
 | `src/gift/` | Gift cards: PNG chunks (`png.ts`), packing and checking a gift (`gift.ts`), drawing and opening one (`share.ts`). |
 | `src/game/budget.ts` | Texture budget and largest piece count, from the device's screen and memory. |
