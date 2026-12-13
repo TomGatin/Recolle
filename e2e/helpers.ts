@@ -28,9 +28,13 @@ export function pieceCentre(page: Page, id: number): Promise<{ x: number; y: num
     const rect = view.app.canvas.getBoundingClientRect();
     const p = board.def.pieces[id];
     const s = view.world.scale.x;
-    // The middle of the piece's cell is always inside the piece, whatever its turn.
-    const cx = board.x(id) + p.bounds.w / 2 + ((p.col + 0.5) * board.def.pieceWidth - p.bounds.x - p.bounds.w / 2);
-    const cy = board.y(id) + p.bounds.h / 2 + ((p.row + 0.5) * board.def.pieceHeight - p.bounds.y - p.bounds.h / 2);
+    // The middle of the piece's cell is always inside the piece; the sprite
+    // turns around its box's centre, so the offset to the cell turns too.
+    const ox = (p.col + 0.5) * board.def.pieceWidth - p.bounds.x - p.bounds.w / 2;
+    const oy = (p.row + 0.5) * board.def.pieceHeight - p.bounds.y - p.bounds.h / 2;
+    const a = (board.rot(id) * Math.PI) / 2;
+    const cx = board.x(id) + p.bounds.w / 2 + ox * Math.cos(a) - oy * Math.sin(a);
+    const cy = board.y(id) + p.bounds.h / 2 + ox * Math.sin(a) + oy * Math.cos(a);
     return { x: rect.left + view.world.x + cx * s, y: rect.top + view.world.y + cy * s };
   }, id);
 }
