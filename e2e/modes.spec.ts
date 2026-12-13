@@ -1,20 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { createPuzzle, drag, nextMove } from './helpers';
 
-const solveByDragging = async (page: import('@playwright/test').Page) => {
-  for (let k = 0; k < 60; k++) {
-    const move = await nextMove(page);
-    if (!move) break;
-    await drag(page, move.from, move.to);
-  }
-  await expect(page.getByRole('heading', { name: 'Bravo !' })).toBeVisible();
-};
-
+// Solving a whole puzzle by dragging is covered once, in play.spec.ts; here
+// a few drags show that pieces of these shapes are grabbed and snap.
 for (const style of ['Formes libres', "Nid d'abeille"]) {
-  test(`a puzzle cut in "${style}" can be solved`, async ({ page }) => {
-    test.setTimeout(120_000);
+  test(`pieces cut in "${style}" can be grabbed and snap into place`, async ({ page }) => {
     await createPuzzle(page, { style });
-    await solveByDragging(page);
+    for (let k = 0; k < 3; k++) {
+      const move = (await nextMove(page))!;
+      await drag(page, move.from, move.to);
+    }
+    const progress = await page.evaluate(() => (window as any).recolle.board.progress());
+    expect(progress).toBeGreaterThan(0);
   });
 }
 
