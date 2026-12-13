@@ -1,10 +1,12 @@
-import { Application, BlurFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Application, BlurFilter, Container, Culler, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import { flatten, pointInPolygon, type Cubic, type Pt } from '../generator/geometry';
 import { cutLines, isEdgePiece } from '../generator/puzzle';
 import { createRng } from '../generator/rng';
 import type { GameLook } from '../theme/themes';
 import { Board, type SnapResult } from './board';
-import { pieceTextureScale, renderPiece } from './textures';
+import type { Budget } from './budget';
+import { cutPieces } from './cutter';
+import { planAtlas } from './textures';
 
 export interface GameCallbacks {
   /** The board state changed (to be saved). */
@@ -48,6 +50,10 @@ interface TrayPress {
 const SLOP = 8;
 /** Smallest size of a slot in La boîte, in CSS pixels. */
 const TRAY_CELL = 92;
+/** From this many pieces, the placed ones are drawn as one cached picture. */
+const CACHE_LOCKED_FROM = 200;
+/** Largest side of the cached picture of placed pieces. */
+const CACHE_MAX_SIDE = 4096;
 
 const inside = (p: Pt, r: Rect) => p.x >= r.x && p.y >= r.y && p.x <= r.x + r.w && p.y <= r.y + r.h;
 
@@ -100,6 +106,9 @@ export class GameView {
   private tableTouches = new Map<number, Pt>();
   private pinch?: { d0: number; s0: number; anchor: Pt };
   private renderQueued = false;
+  /** Times of the last renders, for the frame counter shown with ?debug. */
+  private frames: number[] = [];
+  private textureScale = 1;
   private cleanup: Array<() => void> = [];
 
   private constructor(
@@ -109,24 +118,26 @@ export class GameView {
     private cb: GameCallbacks,
     private look: GameLook,
     private rotation: boolean,
+    private budget: Budget,
   ) {}
 
   static async create(opts: {
     host: HTMLElement;
     regions: GameRegions;
     board: Board;
-    image: CanvasImageSource;
+    image: ImageBitmap;
     look: GameLook;
     rotation: boolean;
+    budget: Budget;
     callbacks: GameCallbacks;
     onLoading?: (fraction: number) => void;
   }): Promise<GameView> {
-    const view = new GameView(opts.host, opts.regions, opts.board, opts.callbacks, opts.look, opts.rotation);
+    const view = new GameView(opts.host, opts.regions, opts.board, opts.callbacks, opts.look, opts.rotation, opts.budget);
     await view.init(opts.image, opts.onLoading);
     return view;
   }
 
-  private async init(image: CanvasImageSource, onLoading?: (fraction: number) => void) {
+  private async init(image: ImageBitmap, onLoading?: (fraction: number) => void) {
     await this.app.init({
       resizeTo: this.host,
       autoStart: false,
@@ -156,29 +167,32 @@ export class GameView {
     this.ghost.visible = false;
     this.boardLayer.addChild(this.ghost);
 
-    const { scale, pad } = pieceTextureScale(def);
-    this.pad = pad;
-    this.baseScale = 1 / scale;
+    // All the pieces are cut into a few big textures (an atlas), in a worker.
+    const atlas = planAtlas(def, this.budget);
+    this.pad = atlas.pad;
+    this.textureScale = atlas.scale;
+    this.baseScale = 1 / atlas.scale;
+    const pages = (await cutPieces(def, image, atlas, onLoading)).map((p) => Texture.from(p).source);
     const n = def.pieces.length;
     for (let i = 0; i < n; i++) {
-      const piece = def.pieces[i];
-      const img = renderPiece(piece, def, image, scale, pad);
-      const texture = Texture.from(img.canvas);
+      const at = atlas.layout.placements[i];
+      const { w, h } = atlas.sizes[i];
+      const texture = new Texture({ source: pages[at.page], frame: new Rectangle(at.x, at.y, w, h) });
       const sprite = new Sprite({ texture, anchor: 0.5 });
+      // Pieces outside the screen are skipped when drawing.
+      sprite.cullable = true;
       this.sprites.push(sprite);
       // Same texture, tinted: the piece's silhouette becomes its shadow.
       const shadow = new Sprite({ texture, anchor: 0.5 });
+      shadow.cullable = true;
       shadow.scale.set(this.baseScale);
       this.shadows.push(shadow);
       this.shadowLayer.addChild(shadow);
       this.spriteId.set(sprite, i);
-      this.hitPolys.push(flatten(piece.outline, 6));
+      this.hitPolys.push(flatten(def.pieces[i].outline, 6));
       this.home(i);
-      if (i % 24 === 23) {
-        onLoading?.((i + 1) / n);
-        await nextFrame();
-      }
     }
+    this.refreshLockedCache();
     onLoading?.(1);
 
     this.setLook(this.look);
@@ -304,7 +318,10 @@ export class GameView {
       this.trayContent.addChild(sprite);
       shadow.visible = false;
     } else {
-      (this.board.isLocked(id) ? this.lockedLayer : this.pieceLayer).addChild(sprite);
+      const locked = this.board.isLocked(id);
+      (locked ? this.lockedLayer : this.pieceLayer).addChild(sprite);
+      // Placed pieces may be cached as one picture: they must all be drawn into it.
+      sprite.cullable = !locked;
       sprite.scale.set(this.baseScale);
       shadow.visible = !this.board.isLocked(id);
       this.placeSprite(id);
@@ -390,6 +407,30 @@ export class GameView {
 
   // ------------------------------------------------------------ rendering
 
+  /**
+   * On big puzzles, the placed pieces never move: they are drawn once into
+   * a single picture instead of hundreds of sprites per frame.
+   */
+  private refreshLockedCache() {
+    const layer = this.lockedLayer;
+    if (this.board.pieceCount < CACHE_LOCKED_FROM || layer.children.length === 0) return;
+    if (layer.isCachedAsTexture) {
+      layer.updateCacheTexture();
+    } else {
+      const { width: W, height: H } = this.board.def.params;
+      const resolution = Math.min(this.textureScale, CACHE_MAX_SIDE / (Math.max(W, H) * 1.1));
+      layer.cacheAsTexture({ resolution, antialias: true });
+    }
+    this.requestRender();
+  }
+
+  /** Renders per second over the last second (only meaningful while something moves). */
+  fps(): number {
+    const now = performance.now();
+    while (this.frames.length && now - this.frames[0] > 1000) this.frames.shift();
+    return this.frames.length;
+  }
+
   private requestRender() {
     if (this.renderQueued) return;
     this.renderQueued = true;
@@ -400,7 +441,10 @@ export class GameView {
       this.floatWorld.scale.copyFrom(this.world.scale);
       // The blur is set in screen pixels, so it follows the zoom.
       this.shadowBlur.strength = this.look.shadow.blur * this.pieceSize() * this.world.scale.x;
+      Culler.shared.cull(this.app.stage, this.app.renderer.screen, false);
       this.app.render();
+      this.frames.push(performance.now());
+      if (this.frames.length > 240) this.frames.shift();
     });
   }
 
@@ -639,6 +683,7 @@ export class GameView {
     const tol = Math.max(0.2 * this.pieceSize(), 14 / this.world.scale.x);
     const { gid, result } = this.board.drop(drag.gid, tol);
     for (const m of this.board.membersOf(gid)) this.home(m);
+    if (result.locked) this.refreshLockedCache();
     if (result.merged > 0 || result.locked) navigator.vibrate?.(result.locked ? 25 : 12);
     this.requestRender();
     this.cb.onChange(result);
@@ -660,8 +705,4 @@ function makeGhost(image: CanvasImageSource, W: number, H: number): HTMLCanvasEl
   c.height = Math.round(H * s);
   c.getContext('2d')!.drawImage(image, 0, 0, c.width, c.height);
   return c;
-}
-
-function nextFrame(): Promise<void> {
-  return new Promise((r) => requestAnimationFrame(() => r()));
 }
