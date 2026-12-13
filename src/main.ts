@@ -1,5 +1,6 @@
 import './theme/fonts';
 import './style.css';
+import './install/banner';
 import { requestPersistence } from './storage/db';
 import { createScreen } from './ui/create';
 import type { Screen } from './ui/dom';

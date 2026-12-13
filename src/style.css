@@ -338,3 +338,33 @@ button {
     opacity: 0;
   }
 }
+
+/* Install help, shown on the home screen until the app is installed. */
+.install {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius);
+  background: var(--card);
+  line-height: 1.45;
+}
+.install-body {
+  flex: 1;
+}
+.install p,
+.install ol {
+  margin: 0 0 8px;
+}
+.install ol {
+  padding-left: 1.3em;
+}
+.install .primary {
+  margin-top: 4px;
+}
+.inline-icon {
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: -0.25em;
+}

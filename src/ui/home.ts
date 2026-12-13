@@ -1,4 +1,5 @@
 import { deletePuzzle, listPuzzles } from '../storage/db';
+import { installBanner } from '../install/banner';
 import { $, html, type Screen } from './dom';
 
 export interface HomeActions {
@@ -23,6 +24,9 @@ export function homeScreen(actions: HomeActions): Screen {
         <ul class="grid"></ul>
       </main>
     </div>`);
+
+  const banner = installBanner();
+  $(el, 'main').prepend(banner.el);
 
   const input = $<HTMLInputElement>(el, 'input[type=file]');
   input.addEventListener('change', () => {
@@ -65,6 +69,9 @@ export function homeScreen(actions: HomeActions): Screen {
 
   return {
     el,
-    destroy: () => urls.forEach((u) => URL.revokeObjectURL(u)),
+    destroy: () => {
+      banner.destroy();
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    },
   };
 }
