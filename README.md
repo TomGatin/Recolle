@@ -6,7 +6,13 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 
 ## Features
 
-- Puzzles from your own photos: crop, pick 12 to 2000 pieces (1000 on a phone), classic or square cut.
+- Puzzles from your own photos: crop, pick 12 to 2000 pieces (1000 on a phone).
+- Four cuts: **Classique** (jigsaw on a grid), **Carrés** (squares), **Formes libres** (irregular pieces from a relaxed Voronoi diagram, with tabs) and **Nid d'abeille** (hexagons, with tabs).
+- Four games, chosen when creating a puzzle:
+  - **Puzzle**: free pieces on the table.
+  - **Mystère**: the same without the Modèle tool; the picture stays blurred on the home screen until the puzzle is done.
+  - **Taquin**: a sliding puzzle (easy 3 × 3, medium 4 × 4, hard 5 × 5 or so, following the picture's shape). Touching a tile in the empty square's row or column slides it; the mix is always solvable.
+  - **Échange**: touch two tiles to swap them; a tile in its right place stays put.
 - **Bibliothèque**: pictures by theme (animals, landscapes, paintings, space…), when online. A picture is downloaded when its puzzle is created and saved with it, so the puzzle then plays offline.
 - **Puzzle du jour**: one picture a day, the same for everyone, 100 pieces, with a count of days in a row. The next 7 days' pictures are kept on the device, so it works offline for a week.
 - Credits: the author, site and licence of a library picture are shown in the game (ⓘ button) and on the win screen.
@@ -78,7 +84,8 @@ Once installed, the app works without a network connection.
 
 | Folder | Role |
 |---|---|
-| `src/generator/` | Procedural cutting. Edges are Bézier curves (Draradech's method), shared by two neighbouring pieces. Also exports a puzzle's cuts as die lines. |
+| `src/generator/` | Procedural cutting. Edges are Bézier curves (Draradech's method), shared by two neighbouring pieces. Free shapes and hexagons (`cells.ts`) are the Voronoi cells (d3-delaunay) of relaxed random points or of a honeycomb, with the same tabs on long enough edges. Also exports a puzzle's cuts as die lines. |
+| `src/modes/` | Pure logic of the taquin (solvable mixing, sliding) and of swap. |
 | `src/game/budget.ts` | Texture budget and largest piece count, from the device's screen and memory. |
 | `src/game/board.ts` | Pure logic: positions, groups of joined pieces, snapping, win detection, La boîte and rotation. |
 | `src/game/view.ts`, `textures.ts`, `atlas.ts`, `cutter.ts` | PixiJS (WebGL) rendering and gestures. One canvas covers the table and La boîte, so a piece moves between them in one drag; several fingers drag several pieces; pan and pinch on the empty table. Shadows and the board are drawn from the theme. Pieces are packed in texture pages (`atlas.ts`) and drawn in a worker (`cutter.worker.ts`). |
@@ -89,7 +96,7 @@ Once installed, the app works without a network connection.
 | `scripts/` | The catalog builder and its sources (run in CI). |
 | `public/share-target.js` | Service worker part receiving pictures shared from other apps. |
 | `src/storage/` | IndexedDB (Dexie): puzzles (with their credit) and settings. |
-| `src/ui/` | Screens (home, library, create, game, Apparence), puzzle cards per theme, screen formats (`layout.ts`, sets `data-layout`), keeping the screen on (`wakelock.ts`). |
+| `src/ui/` | Screens (home, library, create, game, taquin and swap in `tiles.ts`, Apparence), puzzle cards per theme, screen formats (`layout.ts`, sets `data-layout`), keeping the screen on (`wakelock.ts`). |
 | `e2e/` | Playwright tests, run on the three screen formats. |
 
 ## Roadmap
@@ -100,7 +107,7 @@ Once installed, the app works without a network connection.
 - [x] Step 3: La boîte (piece tray), Modèle / Bords / Tout voir tools, two-handed dragging, rotation.
 - [x] Step 4: performance for big puzzles (texture atlas, worker).
 - [x] Step 5: online library by theme and puzzle of the day.
-- [ ] Step 6: Voronoi and hexagonal cuts, sliding, swap and mystery modes.
+- [x] Step 6: free-shape and hexagonal cuts, taquin, swap and mystery modes.
 - [ ] Step 7: image analysis, colour filter, adaptive cutting, replay, `.puzzle` gift mode.
 - [ ] Step 8: accessibility and polish.
 - [ ] Step 9: Android APK with Capacitor.
