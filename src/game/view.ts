@@ -1,6 +1,7 @@
 import { Application, BlurFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { flatten, pointInPolygon, type Cubic, type Pt } from '../generator/geometry';
-import { cutLines } from '../generator/puzzle';
+import { cutLines, isEdgePiece } from '../generator/puzzle';
+import { createRng } from '../generator/rng';
 import type { GameLook } from '../theme/themes';
 import { Board, type SnapResult } from './board';
 import { pieceTextureScale, renderPiece } from './textures';
@@ -9,27 +10,70 @@ export interface GameCallbacks {
   /** The board state changed (to be saved). */
   onChange(result: SnapResult): void;
   onComplete(): void;
+  /** La boîte changed: number of pieces in it. */
+  onTray?(count: number): void;
+}
+
+/** The parts of the host the game draws in: the table and La boîte. */
+export interface GameRegions {
+  table: HTMLElement;
+  tray: HTMLElement;
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 interface Drag {
-  pointerId: number;
   gid: number;
+  /** Last pointer position, in world coordinates. */
   last: Pt;
+  start: Pt;
+  t0: number;
+  moved: boolean;
 }
 
+/** A finger down in La boîte: it becomes a scroll or a drag once it moves. */
+interface TrayPress {
+  id?: number;
+  start: Pt;
+  last: Pt;
+  mode?: 'scroll' | 'drag';
+}
+
+/** How far a finger moves before a tap becomes a gesture, in CSS pixels. */
+const SLOP = 8;
+/** Smallest size of a slot in La boîte, in CSS pixels. */
+const TRAY_CELL = 92;
+
+const inside = (p: Pt, r: Rect) => p.x >= r.x && p.y >= r.y && p.x <= r.x + r.w && p.y <= r.y + r.h;
+
 /**
- * Renders the puzzle with PixiJS and handles touch: drag a piece, pan the
- * view with one finger, zoom with two fingers or the mouse wheel.
- * Renders on demand (no permanent loop) to save battery.
+ * Renders the puzzle with PixiJS and handles touch. One canvas covers both
+ * the table and La boîte (the piece tray), so a piece can be dragged from
+ * one to the other in a single gesture. Several fingers can drag several
+ * pieces at once; two fingers on the empty table zoom. Renders on demand
+ * (no permanent loop) to save battery.
  */
 export class GameView {
   private app = new Application();
+  /** Everything on the table, clipped to the table's area. */
+  private tableRoot = new Container();
   private world = new Container();
   private boardLayer = new Container();
   private lockedLayer = new Container();
   /** Shadows of the free pieces, drawn as one layer so overlaps stay even. */
   private shadowLayer = new Container();
   private pieceLayer = new Container();
+  /** Pieces being dragged: same transform as the world, but not clipped. */
+  private floatWorld = new Container();
+  private trayRoot = new Container();
+  private trayContent = new Container();
+  private tableMask = new Graphics();
+  private trayMask = new Graphics();
   private boardShape = new Graphics();
   private shadowBlur = new BlurFilter({ strength: 0, quality: 3 });
   private ghost?: Sprite;
@@ -37,31 +81,48 @@ export class GameView {
   private shadows: Sprite[] = [];
   private spriteId = new Map<unknown, number>();
   private hitPolys: Pt[][] = [];
+  /** Sprite scale that shows a piece at world size. */
+  private baseScale = 1;
   private pad = 0;
-  private pointers = new Map<number, Pt>();
-  private drag?: Drag;
-  private pan?: { pointerId: number; last: Pt };
+
+  private table: Rect = { x: 0, y: 0, w: 1, h: 1 };
+  private tray: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private trayScroll = 0;
+  private trayCell = TRAY_CELL;
+  /** La boîte scrolls sideways when it is a strip (phone), down when it is a column (landscape tablet). */
+  private trayHorizontal = true;
+  private trayShown: number[] = [];
+  private edgesOnly = false;
+
+  private drags = new Map<number, Drag>();
+  private trayPresses = new Map<number, TrayPress>();
+  /** Fingers on the empty table (pan with one, zoom with two). */
+  private tableTouches = new Map<number, Pt>();
   private pinch?: { d0: number; s0: number; anchor: Pt };
   private renderQueued = false;
   private cleanup: Array<() => void> = [];
 
   private constructor(
     private host: HTMLElement,
+    private regions: GameRegions,
     private board: Board,
     private cb: GameCallbacks,
     private look: GameLook,
+    private rotation: boolean,
   ) {}
 
-  static async create(
-    host: HTMLElement,
-    board: Board,
-    image: CanvasImageSource,
-    look: GameLook,
-    cb: GameCallbacks,
-    onLoading?: (fraction: number) => void,
-  ): Promise<GameView> {
-    const view = new GameView(host, board, cb, look);
-    await view.init(image, onLoading);
+  static async create(opts: {
+    host: HTMLElement;
+    regions: GameRegions;
+    board: Board;
+    image: CanvasImageSource;
+    look: GameLook;
+    rotation: boolean;
+    callbacks: GameCallbacks;
+    onLoading?: (fraction: number) => void;
+  }): Promise<GameView> {
+    const view = new GameView(opts.host, opts.regions, opts.board, opts.callbacks, opts.look, opts.rotation);
+    await view.init(opts.image, opts.onLoading);
     return view;
   }
 
@@ -72,12 +133,19 @@ export class GameView {
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
-      background: this.look.table,
+      // The table and La boîte are painted by the page underneath.
+      backgroundAlpha: 0,
     });
     this.host.appendChild(this.app.canvas);
+    this.app.canvas.classList.add('game-canvas');
     this.app.canvas.style.touchAction = 'none';
-    this.app.stage.addChild(this.world);
+
     this.world.addChild(this.boardLayer, this.lockedLayer, this.shadowLayer, this.pieceLayer);
+    this.tableRoot.addChild(this.world);
+    this.tableRoot.mask = this.tableMask;
+    this.trayRoot.addChild(this.trayContent);
+    this.trayRoot.mask = this.trayMask;
+    this.app.stage.addChild(this.tableMask, this.trayMask, this.tableRoot, this.trayRoot, this.floatWorld);
 
     const def = this.board.def;
     const { width: W, height: H } = def.params;
@@ -90,24 +158,22 @@ export class GameView {
 
     const { scale, pad } = pieceTextureScale(def);
     this.pad = pad;
+    this.baseScale = 1 / scale;
     const n = def.pieces.length;
     for (let i = 0; i < n; i++) {
       const piece = def.pieces[i];
       const img = renderPiece(piece, def, image, scale, pad);
       const texture = Texture.from(img.canvas);
-      const sprite = new Sprite(texture);
-      sprite.scale.set(1 / scale);
+      const sprite = new Sprite({ texture, anchor: 0.5 });
       this.sprites.push(sprite);
       // Same texture, tinted: the piece's silhouette becomes its shadow.
-      const shadow = new Sprite(texture);
-      shadow.scale.set(1 / scale);
+      const shadow = new Sprite({ texture, anchor: 0.5 });
+      shadow.scale.set(this.baseScale);
       this.shadows.push(shadow);
       this.shadowLayer.addChild(shadow);
       this.spriteId.set(sprite, i);
       this.hitPolys.push(flatten(piece.outline, 6));
-      this.placeSprite(i);
-      (this.board.isLocked(i) ? this.lockedLayer : this.pieceLayer).addChild(sprite);
-      shadow.visible = !this.board.isLocked(i);
+      this.home(i);
       if (i % 24 === 23) {
         onLoading?.((i + 1) / n);
         await nextFrame();
@@ -117,6 +183,8 @@ export class GameView {
 
     this.setLook(this.look);
     this.bindInput();
+    this.measure();
+    this.layoutTray();
     this.fitView();
   }
 
@@ -125,7 +193,7 @@ export class GameView {
     this.look = look;
     const def = this.board.def;
     const { width: W, height: H } = def.params;
-    const size = Math.min(def.pieceWidth, def.pieceHeight);
+    const size = this.pieceSize();
     const { frame, fill, line } = look.board;
     const g = this.boardShape.clear();
     if (frame) {
@@ -160,25 +228,42 @@ export class GameView {
     this.shadowLayer.alpha = sh.alpha;
     this.shadowLayer.position.set(sh.dx * size, sh.dy * size);
     this.shadowLayer.filters = sh.blur > 0 ? [this.shadowBlur] : [];
-    if (this.ghost) this.ghost.alpha = look.ghostAlpha;
-    this.app.renderer.background.color = look.table;
     this.requestRender();
   }
 
-  setGhost(visible: boolean): void {
-    if (this.ghost) this.ghost.visible = visible;
+  /** Shows the model picture on the board, at the given opacity. */
+  setGhost(visible: boolean, alpha = this.look.ghostAlpha): void {
+    if (this.ghost) {
+      this.ghost.visible = visible;
+      this.ghost.alpha = alpha;
+    }
     this.requestRender();
   }
 
-  /** Fits the view to the board and every piece. */
+  /** "Bords": La boîte only shows the pieces of the puzzle's edge. */
+  setEdgesOnly(on: boolean): void {
+    this.edgesOnly = on;
+    this.trayScroll = 0;
+    this.layoutTray();
+  }
+
+  /** "Tout ranger": every loose piece on the table goes in La boîte. */
+  storeAll(): void {
+    const moved = this.board.storeAll(createRng(Date.now() >>> 0));
+    if (moved === 0) return;
+    for (const id of this.board.tray) this.home(id);
+    this.layoutTray();
+    this.cb.onChange({ merged: 0, locked: false });
+  }
+
+  /** Fits the view to the board and every piece on the table. */
   fitView(): void {
     const e = this.board.extent();
     const m = 0.04 * Math.max(e.w, e.h);
-    const sw = this.app.screen.width;
-    const sh = this.app.screen.height;
-    const s = Math.min(sw / (e.w + 2 * m), sh / (e.h + 2 * m));
+    const t = this.table;
+    const s = Math.min(t.w / (e.w + 2 * m), t.h / (e.h + 2 * m));
     this.world.scale.set(s);
-    this.world.position.set(sw / 2 - (e.x + e.w / 2) * s, sh / 2 - (e.y + e.h / 2) * s);
+    this.world.position.set(t.x + t.w / 2 - (e.x + e.w / 2) * s, t.y + t.h / 2 - (e.y + e.h / 2) * s);
     this.requestRender();
   }
 
@@ -187,24 +272,136 @@ export class GameView {
     this.app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
   }
 
+  // ------------------------------------------------------------ layout
+
+  private pieceSize() {
+    const def = this.board.def;
+    return Math.min(def.pieceWidth, def.pieceHeight);
+  }
+
+  /** Reads where the table and La boîte are on screen. */
+  private measure() {
+    const origin = this.app.canvas.getBoundingClientRect();
+    const rel = (el: HTMLElement): Rect => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height };
+    };
+    this.table = rel(this.regions.table);
+    this.tray = rel(this.regions.tray);
+    this.tableMask.clear().rect(this.table.x, this.table.y, this.table.w, this.table.h).fill(0xffffff);
+    this.trayMask.clear().rect(this.tray.x, this.tray.y, this.tray.w, this.tray.h).fill(0xffffff);
+    this.trayHorizontal = this.tray.w >= this.tray.h;
+    const across = this.trayHorizontal ? this.tray.h : this.tray.w;
+    const lanes = Math.max(1, Math.floor(across / TRAY_CELL));
+    this.trayCell = across / lanes;
+  }
+
+  /** Puts a piece's sprite where it belongs: La boîte, the board or the table. */
+  private home(id: number) {
+    const sprite = this.sprites[id];
+    const shadow = this.shadows[id];
+    if (this.board.inTray(id)) {
+      this.trayContent.addChild(sprite);
+      shadow.visible = false;
+    } else {
+      (this.board.isLocked(id) ? this.lockedLayer : this.pieceLayer).addChild(sprite);
+      sprite.scale.set(this.baseScale);
+      shadow.visible = !this.board.isLocked(id);
+      this.placeSprite(id);
+    }
+  }
+
+  private placeSprite(id: number) {
+    const b = this.board.def.pieces[id].bounds;
+    const x = this.board.x(id) + b.w / 2;
+    const y = this.board.y(id) + b.h / 2;
+    const r = (this.board.rot(id) * Math.PI) / 2;
+    this.sprites[id].position.set(x, y);
+    this.sprites[id].rotation = r;
+    this.shadows[id].position.set(x, y);
+    this.shadows[id].rotation = r;
+  }
+
+  /** Slot of the i-th shown piece in La boîte, in the tray's own coordinates. */
+  private traySlot(i: number): Pt {
+    const lanes = Math.max(1, Math.round((this.trayHorizontal ? this.tray.h : this.tray.w) / this.trayCell));
+    const along = Math.floor(i / lanes);
+    const lane = i % lanes;
+    const c = this.trayCell;
+    return this.trayHorizontal
+      ? { x: along * c + c / 2, y: lane * c + c / 2 }
+      : { x: lane * c + c / 2, y: along * c + c / 2 };
+  }
+
+  private trayLength() {
+    const lanes = Math.max(1, Math.round((this.trayHorizontal ? this.tray.h : this.tray.w) / this.trayCell));
+    return Math.ceil(this.trayShown.length / lanes) * this.trayCell;
+  }
+
+  private clampTrayScroll() {
+    const view = this.trayHorizontal ? this.tray.w : this.tray.h;
+    this.trayScroll = Math.min(0, Math.max(this.trayScroll, view - this.trayLength()));
+  }
+
+  private layoutTray() {
+    const def = this.board.def;
+    this.trayShown = this.board.tray.filter((id) => !this.edgesOnly || isEdgePiece(def.pieces[id], def));
+    const shown = new Set(this.trayShown);
+    const fit = (this.trayCell * 0.84) / (Math.max(def.pieceWidth, def.pieceHeight) * 1.3 + 2 * this.pad);
+    for (const id of this.board.tray) {
+      const sprite = this.sprites[id];
+      sprite.visible = shown.has(id);
+      sprite.scale.set(this.baseScale * fit);
+      sprite.rotation = (this.board.rot(id) * Math.PI) / 2;
+    }
+    this.trayShown.forEach((id, i) => {
+      const p = this.traySlot(i);
+      this.sprites[id].position.set(p.x, p.y);
+    });
+    this.clampTrayScroll();
+    this.positionTray();
+    this.cb.onTray?.(this.board.tray.length);
+  }
+
+  private positionTray() {
+    const t = this.tray;
+    this.trayContent.position.set(t.x + (this.trayHorizontal ? this.trayScroll : 0), t.y + (this.trayHorizontal ? 0 : this.trayScroll));
+    this.requestRender();
+  }
+
+  /** Piece shown in La boîte under a screen point (its whole slot counts). */
+  private trayPieceAt(p: Pt): number | undefined {
+    const lx = p.x - this.tray.x - (this.trayHorizontal ? this.trayScroll : 0);
+    const ly = p.y - this.tray.y - (this.trayHorizontal ? 0 : this.trayScroll);
+    const c = this.trayCell;
+    const lanes = Math.max(1, Math.round((this.trayHorizontal ? this.tray.h : this.tray.w) / c));
+    const along = Math.floor((this.trayHorizontal ? lx : ly) / c);
+    const lane = Math.floor((this.trayHorizontal ? ly : lx) / c);
+    if (along < 0 || lane < 0 || lane >= lanes) return undefined;
+    return this.trayShown[along * lanes + lane];
+  }
+
+  /** Where a piece dropped at a screen point goes in La boîte's order. */
+  private trayIndexAt(p: Pt): number {
+    const over = this.trayPieceAt(p);
+    if (over === undefined) return Infinity;
+    return this.board.tray.indexOf(over);
+  }
+
+  // ------------------------------------------------------------ rendering
+
   private requestRender() {
     if (this.renderQueued) return;
     this.renderQueued = true;
     requestAnimationFrame(() => {
       this.renderQueued = false;
+      // The floating layer follows the table's pan and zoom.
+      this.floatWorld.position.copyFrom(this.world.position);
+      this.floatWorld.scale.copyFrom(this.world.scale);
       // The blur is set in screen pixels, so it follows the zoom.
-      const def = this.board.def;
-      this.shadowBlur.strength =
-        this.look.shadow.blur * Math.min(def.pieceWidth, def.pieceHeight) * this.world.scale.x;
+      this.shadowBlur.strength = this.look.shadow.blur * this.pieceSize() * this.world.scale.x;
       this.app.render();
     });
-  }
-
-  private placeSprite(id: number) {
-    const x = this.board.x(id) - this.pad;
-    const y = this.board.y(id) - this.pad;
-    this.sprites[id].position.set(x, y);
-    this.shadows[id].position.set(x, y);
   }
 
   private toWorld(p: Pt): Pt {
@@ -217,14 +414,22 @@ export class GameView {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  /** Free (not locked) piece under the point, starting from the topmost. */
+  /** Free piece on the table under a world point, starting from the topmost. */
   private pieceAt(w: Pt): number | undefined {
     const children = this.pieceLayer.children;
     for (let k = children.length - 1; k >= 0; k--) {
       const id = this.spriteId.get(children[k])!;
       const b = this.board.def.pieces[id].bounds;
-      // Point mapped into the "piece at its home" frame.
-      const local = { x: w.x - this.board.x(id) + b.x, y: w.y - this.board.y(id) + b.y };
+      // Point mapped into the "upright piece at its home" frame.
+      const cx = this.board.x(id) + b.w / 2;
+      const cy = this.board.y(id) + b.h / 2;
+      const a = (-this.board.rot(id) * Math.PI) / 2;
+      const dx = w.x - cx;
+      const dy = w.y - cy;
+      const local = {
+        x: b.x + b.w / 2 + dx * Math.cos(a) - dy * Math.sin(a),
+        y: b.y + b.h / 2 + dx * Math.sin(a) + dy * Math.cos(a),
+      };
       if (local.x < b.x || local.y < b.y || local.x > b.x + b.w || local.y > b.y + b.h) continue;
       if (pointInPolygon(local, this.hitPolys[id])) return id;
     }
@@ -232,11 +437,9 @@ export class GameView {
   }
 
   private clampScale(s: number): number {
-    const def = this.board.def;
     const e = this.board.extent();
-    const fit = Math.min(this.app.screen.width / e.w, this.app.screen.height / e.h);
-    const max =
-      (0.7 * Math.min(this.app.screen.width, this.app.screen.height)) / Math.min(def.pieceWidth, def.pieceHeight);
+    const fit = Math.min(this.table.w / e.w, this.table.h / e.h);
+    const max = (0.7 * Math.min(this.table.w, this.table.h)) / this.pieceSize();
     return Math.min(Math.max(s, fit * 0.4), Math.max(max, fit));
   }
 
@@ -248,6 +451,8 @@ export class GameView {
     this.requestRender();
   }
 
+  // ------------------------------------------------------------ input
+
   private bindInput() {
     const canvas = this.app.canvas;
     const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, opts?: AddEventListenerOptions) => {
@@ -257,108 +462,183 @@ export class GameView {
     on('pointerdown', (e) => this.onDown(e));
     on('pointermove', (e) => this.onMove(e));
     on('pointerup', (e) => this.onUp(e));
-    on('pointercancel', (e) => this.onUp(e));
+    on('pointercancel', (e) => this.onUp(e, true));
     on('wheel', (e) => {
       e.preventDefault();
-      this.zoomAt(this.screenPoint(e), this.world.scale.x * Math.exp(-e.deltaY * 0.0015));
+      const p = this.screenPoint(e);
+      if (inside(p, this.tray)) {
+        this.trayScroll -= e.deltaY + e.deltaX;
+        this.clampTrayScroll();
+        this.positionTray();
+      } else {
+        this.zoomAt(p, this.world.scale.x * Math.exp(-e.deltaY * 0.0015));
+      }
     }, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
 
-    // The stage changes size when the tablet is turned or the panel moves:
-    // resize the canvas and redraw (rendering is on demand).
+    // The areas change size when the tablet is turned or the panel moves:
+    // resize the canvas, measure again and redraw (rendering is on demand).
     const ro = new ResizeObserver(() => {
       this.app.resize();
+      this.measure();
+      this.layoutTray();
       this.requestRender();
     });
     ro.observe(this.host);
+    ro.observe(this.regions.tray);
     this.cleanup.push(() => ro.disconnect());
   }
 
   private onDown(e: PointerEvent) {
     const p = this.screenPoint(e);
-    this.pointers.set(e.pointerId, p);
     try {
       this.app.canvas.setPointerCapture(e.pointerId);
     } catch {
       // Pointer already released or unknown: the gesture still works without capture.
     }
 
-    if (this.pointers.size === 2) {
-      // Second finger: drop the current piece and switch to zooming.
-      if (this.drag) this.endDrag();
-      this.pan = undefined;
-      const [a, b] = [...this.pointers.values()];
-      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: this.world.scale.x, anchor: this.toWorld(mid) };
+    if (inside(p, this.tray)) {
+      this.trayPresses.set(e.pointerId, { id: this.trayPieceAt(p), start: p, last: p });
       return;
     }
-    if (this.pointers.size > 2) return;
+    if (!inside(p, this.table)) return;
 
     const w = this.toWorld(p);
     const id = this.pieceAt(w);
-    if (id !== undefined) {
-      const gid = this.board.groupOf(id);
-      for (const m of this.board.membersOf(gid)) this.pieceLayer.addChild(this.sprites[m]);
-      this.drag = { pointerId: e.pointerId, gid, last: w };
-    } else {
-      this.pan = { pointerId: e.pointerId, last: p };
+    const gid = id === undefined ? undefined : this.board.groupOf(id);
+    const busy = gid !== undefined && [...this.drags.values()].some((d) => d.gid === gid);
+    if (gid !== undefined && !busy) {
+      this.startDrag(e.pointerId, gid, w, p);
+      return;
     }
+
+    // Empty table: one finger pans, two fingers zoom.
+    this.tableTouches.set(e.pointerId, p);
+    if (this.tableTouches.size === 2) {
+      const [a, b] = [...this.tableTouches.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, s0: this.world.scale.x, anchor: this.toWorld(mid) };
+    }
+  }
+
+  private startDrag(pointerId: number, gid: number, w: Pt, p: Pt) {
+    // Lifted pieces float above everything, the panel included.
+    for (const m of this.board.membersOf(gid)) this.floatWorld.addChild(this.sprites[m]);
+    this.drags.set(pointerId, { gid, last: w, start: p, t0: performance.now(), moved: false });
     this.requestRender();
   }
 
   private onMove(e: PointerEvent) {
-    if (!this.pointers.has(e.pointerId)) return;
     const p = this.screenPoint(e);
-    this.pointers.set(e.pointerId, p);
 
-    if (this.pinch && this.pointers.size >= 2) {
-      const [a, b] = [...this.pointers.values()];
+    const press = this.trayPresses.get(e.pointerId);
+    if (press) {
+      this.moveInTray(e.pointerId, press, p);
+      return;
+    }
+
+    const drag = this.drags.get(e.pointerId);
+    if (drag) {
+      const w = this.toWorld(p);
+      this.board.moveGroup(drag.gid, w.x - drag.last.x, w.y - drag.last.y);
+      drag.last = w;
+      if (Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > SLOP) drag.moved = true;
+      for (const m of this.board.membersOf(drag.gid)) this.placeSprite(m);
+      this.requestRender();
+      return;
+    }
+
+    const last = this.tableTouches.get(e.pointerId);
+    if (!last) return;
+    this.tableTouches.set(e.pointerId, p);
+    if (this.pinch && this.tableTouches.size >= 2) {
+      const [a, b] = [...this.tableTouches.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const s = this.clampScale((this.pinch.s0 * Math.hypot(a.x - b.x, a.y - b.y)) / this.pinch.d0);
       this.world.scale.set(s);
       this.world.position.set(mid.x - this.pinch.anchor.x * s, mid.y - this.pinch.anchor.y * s);
-      this.requestRender();
-    } else if (this.drag?.pointerId === e.pointerId) {
-      const w = this.toWorld(p);
-      this.board.moveGroup(this.drag.gid, w.x - this.drag.last.x, w.y - this.drag.last.y);
-      this.drag.last = w;
-      for (const m of this.board.membersOf(this.drag.gid)) this.placeSprite(m);
-      this.requestRender();
-    } else if (this.pan?.pointerId === e.pointerId) {
-      this.world.position.set(this.world.x + p.x - this.pan.last.x, this.world.y + p.y - this.pan.last.y);
-      this.pan.last = p;
-      this.requestRender();
+    } else if (this.tableTouches.size === 1) {
+      this.world.position.set(this.world.x + p.x - last.x, this.world.y + p.y - last.y);
     }
+    this.requestRender();
   }
 
-  private onUp(e: PointerEvent) {
-    this.pointers.delete(e.pointerId);
-    if (this.drag?.pointerId === e.pointerId) this.endDrag();
-    if (this.pan?.pointerId === e.pointerId) this.pan = undefined;
-    if (this.pinch && this.pointers.size < 2) {
-      this.pinch = undefined;
-      // The remaining finger resumes panning, without a jump.
-      const rest = [...this.pointers.entries()][0];
-      if (rest) this.pan = { pointerId: rest[0], last: rest[1] };
+  /**
+   * In La boîte, moving along it scrolls; moving out of it (towards the table)
+   * picks the piece up.
+   */
+  private moveInTray(pointerId: number, press: TrayPress, p: Pt) {
+    if (!press.mode) {
+      const dx = p.x - press.start.x;
+      const dy = p.y - press.start.y;
+      if (Math.hypot(dx, dy) < SLOP) return;
+      const alongScroll = this.trayHorizontal ? Math.abs(dx) > Math.abs(dy) : Math.abs(dy) > Math.abs(dx);
+      press.mode = alongScroll || press.id === undefined ? 'scroll' : 'drag';
     }
+    if (press.mode === 'scroll') {
+      this.trayScroll += this.trayHorizontal ? p.x - press.last.x : p.y - press.last.y;
+      press.last = p;
+      this.clampTrayScroll();
+      this.positionTray();
+      return;
+    }
+    // Picked up: the piece leaves La boîte and follows the finger on the table.
+    const id = press.id!;
+    this.trayPresses.delete(pointerId);
+    const b = this.board.def.pieces[id].bounds;
+    const w = this.toWorld(p);
+    this.board.unstore(id, w.x - b.w / 2, w.y - b.h / 2);
+    this.home(id);
+    this.layoutTray();
+    this.startDrag(pointerId, this.board.groupOf(id), w, press.start);
+    this.drags.get(pointerId)!.moved = true;
   }
 
-  private endDrag() {
-    const drag = this.drag!;
-    this.drag = undefined;
-    const def = this.board.def;
-    const tol = Math.max(0.2 * Math.min(def.pieceWidth, def.pieceHeight), 14 / this.world.scale.x);
-    const { gid, result } = this.board.drop(drag.gid, tol);
-    const members = this.board.membersOf(gid);
-    for (const m of members) this.placeSprite(m);
-    if (result.locked) {
-      // Locked pieces go below the free ones and no longer move.
-      // Lying flat on the board, they cast no shadow.
-      for (const m of members) {
-        this.lockedLayer.addChild(this.sprites[m]);
-        this.shadows[m].visible = false;
+  private onUp(e: PointerEvent, cancelled = false) {
+    const p = this.screenPoint(e);
+
+    const press = this.trayPresses.get(e.pointerId);
+    if (press) {
+      this.trayPresses.delete(e.pointerId);
+      // A tap on a piece in La boîte turns it.
+      if (!press.mode && !cancelled && press.id !== undefined && this.rotation) {
+        this.board.rotate(press.id);
+        this.layoutTray();
+        this.cb.onChange({ merged: 0, locked: false });
       }
+      return;
     }
+
+    const drag = this.drags.get(e.pointerId);
+    if (drag) {
+      this.drags.delete(e.pointerId);
+      this.endDrag(drag, p, cancelled);
+      return;
+    }
+
+    this.tableTouches.delete(e.pointerId);
+    if (this.tableTouches.size < 2) this.pinch = undefined;
+  }
+
+  private endDrag(drag: Drag, p: Pt, cancelled: boolean) {
+    const members = this.board.membersOf(drag.gid);
+    const single = members.length === 1 ? members[0] : undefined;
+
+    // A quick tap on a loose piece turns it (when the puzzle uses rotation).
+    const tap = !drag.moved && performance.now() - drag.t0 < 350;
+    if (tap && !cancelled && this.rotation && single !== undefined) this.board.rotate(single);
+
+    // Dropped on La boîte: put it away.
+    if (!cancelled && single !== undefined && inside(p, this.tray) && this.board.store(single, this.trayIndexAt(p))) {
+      this.home(single);
+      this.layoutTray();
+      this.cb.onChange({ merged: 0, locked: false });
+      return;
+    }
+
+    const tol = Math.max(0.2 * this.pieceSize(), 14 / this.world.scale.x);
+    const { gid, result } = this.board.drop(drag.gid, tol);
+    for (const m of this.board.membersOf(gid)) this.home(m);
     if (result.merged > 0 || result.locked) navigator.vibrate?.(result.locked ? 25 : 12);
     this.requestRender();
     this.cb.onChange(result);
