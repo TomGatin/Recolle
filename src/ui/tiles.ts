@@ -5,6 +5,7 @@ import { savePuzzle, type PuzzleRecord } from '../storage/db';
 import { creditLine } from './credit';
 import { $, formatDuration, html, type Screen } from './dom';
 import { ICONS } from './icons';
+import { giftControls, giftWords } from './gift';
 import { keepScreenOn } from './wakelock';
 import type { PlayActions } from './play';
 
@@ -21,6 +22,7 @@ export function tilesScreen(rec: PuzzleRecord, actions: PlayActions): Screen {
         <button class="icon back" aria-label="Retour">${ICONS.back}</button>
         <h1 class="display title"></h1>
         <button class="icon info" aria-label="D'où vient l'image" hidden>${ICONS.info}</button>
+        <span class="gift-slot"></span>
         <div class="stats"><span class="timer" aria-label="Temps de jeu">0:00</span><span class="progress display">0 %</span></div>
       </header>
       <div class="play-body">
@@ -40,6 +42,7 @@ export function tilesScreen(rec: PuzzleRecord, actions: PlayActions): Screen {
         <div class="win-card">
           <h2 class="display">Bravo !</h2>
           <p class="win-text"></p>
+          <div class="win-gift-slot"></div>
           <div class="win-credit"></div>
           <div class="win-stats" aria-hidden="true">
             <span><b class="display win-count"></b>coups</span>
@@ -60,6 +63,11 @@ export function tilesScreen(rec: PuzzleRecord, actions: PlayActions): Screen {
   const placed = () => (sliding ? slidingPlaced(state) / (n - 1) : swapPlaced(state) / n);
 
   $(el, '.title').textContent = rec.title;
+  const gift = giftControls(() => rec);
+  $(el, '.gift-slot').replaceWith(gift.button);
+  el.append(gift.dialog);
+  const words = giftWords(rec);
+  if (words) $(el, '.win-gift-slot').replaceWith(words);
   $(el, '.tiles-help').textContent = sliding
     ? 'Touche une pièce sur la ligne ou la colonne de la case vide : elle glisse dans la case vide.'
     : 'Touche une pièce, puis une autre : elles échangent leur place. Une pièce bien placée ne bouge plus.';
