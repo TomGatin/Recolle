@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { BoardState } from '../game/board';
+import type { BoardState, ReplayLog } from '../game/board';
 import type { PuzzleParams } from '../generator/puzzle';
 import type { Credit } from '../library/catalog';
 
@@ -13,6 +13,8 @@ export interface PuzzleRecord {
   thumb: Blob;
   params: PuzzleParams;
   state?: BoardState;
+  /** Every move of the game, to watch it again (games started before step 7 have none). */
+  replay?: ReplayLog;
   /** Taquin and swap: the tile in each cell, and the moves made so far. */
   tiles?: { tiles: number[]; moves: number };
   /** Total play time, in milliseconds. */
@@ -20,9 +22,11 @@ export interface PuzzleRecord {
   progress: number;
   completedAt?: number;
   /** Where the picture comes from (missing: an imported photo). */
-  source?: 'import' | 'library' | 'daily';
+  source?: 'import' | 'library' | 'daily' | 'gift';
   /** Author and site of a library picture, shown in the game. */
   credit?: Credit;
+  /** A puzzle received as a gift: the words shown at the end. */
+  gift?: { message?: string; from?: string };
   /** For the puzzle of the day: its date, YYYY-MM-DD. */
   dailyDate?: string;
 }

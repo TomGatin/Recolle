@@ -6,6 +6,7 @@ import { getPuzzle, getSetting, savePuzzle, setSetting, type PuzzleRecord } from
 import { $, formatDuration, html, type Screen } from './dom';
 import { currentTheme, onThemeChange, setTheme } from '../theme';
 import { ICONS } from './icons';
+import { giftControls, giftWords } from './gift';
 import { onLayoutChange } from './layout';
 import { keepScreenOn } from './wakelock';
 import { creditLine } from './credit';
@@ -16,6 +17,8 @@ export interface PlayActions {
   onBack(): void;
   /** Reload the screen (after "Replay"). */
   onReload(id: string): void;
+  /** Watch the finished game again. */
+  onWatch?(id: string): void;
 }
 
 export function playScreen(id: string, actions: PlayActions): Screen {
@@ -25,6 +28,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
         <button class="icon back" aria-label="Retour">${ICONS.back}</button>
         <h1 class="display title"></h1>
         <button class="icon info" aria-label="D'où vient l'image" hidden>${ICONS.info}</button>
+        <span class="gift-slot"></span>
         <div class="stats"><span class="timer" aria-label="Temps de jeu">0:00</span><span class="progress display">0 %</span></div>
       </header>
       <div class="play-body">
@@ -55,12 +59,14 @@ export function playScreen(id: string, actions: PlayActions): Screen {
         <div class="win-card">
           <h2 class="display">Bravo !</h2>
           <p class="win-text"></p>
+          <div class="win-gift-slot"></div>
           <div class="win-credit"></div>
           <div class="win-stats" aria-hidden="true">
             <span><b class="display win-count"></b>pièces</span>
             <span><b class="display win-time"></b>de jeu</span>
           </div>
-          <button class="primary replay">Rejouer, avec une nouvelle découpe</button>
+          <button class="primary watch" hidden>${ICONS.play}Revoir la partie</button>
+          <button class="secondary replay">Rejouer, avec une nouvelle découpe</button>
           <button class="secondary home">Accueil</button>
         </div>
       </div>
@@ -73,6 +79,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   let destroyed = false;
   let activeSince: number | undefined;
   let saveTimer: number | undefined;
+
+  const gift = giftControls(() => rec);
+  $(el, '.gift-slot').replaceWith(gift.button);
+  el.append(gift.dialog);
 
   const elapsed = () => (rec?.elapsedMs ?? 0) + (activeSince !== undefined ? performance.now() - activeSince : 0);
 
@@ -126,6 +136,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     $(el, '.win-text').textContent = `${board.pieceCount} pièces assemblées en ${formatDuration(rec.elapsedMs)}.`;
     $(el, '.win-count').textContent = String(board.pieceCount);
     $(el, '.win-time').textContent = formatDuration(rec.elapsedMs);
+    $(el, '.watch').hidden = !rec.replay?.events.length || !actions.onWatch;
     $(el, '.win').hidden = false;
   };
 
@@ -152,6 +163,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   edgesBtn.addEventListener('click', () => view?.setEdgesOnly(toggle(edgesBtn)));
   $(el, '.tray-all').addEventListener('click', () => view?.storeAll());
   $(el, '.fit').addEventListener('click', () => view?.fitView());
+  $(el, '.watch').addEventListener('click', () => rec && actions.onWatch?.(rec.id));
   $(el, '.back').addEventListener('click', () => actions.onBack());
   $(el, '.home').addEventListener('click', () => actions.onBack());
   $(el, '.replay').addEventListener('click', async () => {
@@ -161,6 +173,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     rec.elapsedMs = 0;
     rec.progress = 0;
     rec.completedAt = undefined;
+    rec.replay = undefined;
     rec.updatedAt = Date.now();
     await savePuzzle(rec);
     actions.onReload(rec.id);
@@ -192,6 +205,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     rec = await getPuzzle(id);
     if (!rec || destroyed) return;
     $(el, '.title').textContent = rec.title;
+    const words = giftWords(rec);
+    if (words) $(el, '.win-gift-slot').replaceWith(words);
     // Mystery: no model to look at, the picture is the surprise.
     if (rec.params.mode === 'mystery') ghostBtn.hidden = true;
     if (rec.credit) {
@@ -218,7 +233,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       const rng = createRng(rec.params.seed ^ 0x9e3779b9);
       board.scatter(rng, aspect);
       if (rec.params.rotation) board.scatterRotations(rng);
+      rec.replay = { start: board.snapshot(), events: [] };
     }
+    // Every move is kept, to watch the game again once it is done.
+    if (rec.replay && !rec.completedAt) board.recorder = { log: rec.replay, now: elapsed };
     // Shown before La boîte is laid out, so its size already counts them.
     showColours(colourGroups(def, bitmap));
     const label = $(el, '.loading span');

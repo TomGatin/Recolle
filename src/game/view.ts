@@ -120,6 +120,7 @@ export class GameView {
     private look: GameLook,
     private rotation: boolean,
     private budget: Budget,
+    private watchOnly: boolean,
   ) {}
 
   static async create(opts: {
@@ -132,8 +133,19 @@ export class GameView {
     budget: Budget;
     callbacks: GameCallbacks;
     onLoading?: (fraction: number) => void;
+    /** Replay: no touch input, and an opaque table so the canvas can be filmed. */
+    watchOnly?: boolean;
   }): Promise<GameView> {
-    const view = new GameView(opts.host, opts.regions, opts.board, opts.callbacks, opts.look, opts.rotation, opts.budget);
+    const view = new GameView(
+      opts.host,
+      opts.regions,
+      opts.board,
+      opts.callbacks,
+      opts.look,
+      opts.rotation,
+      opts.budget,
+      !!opts.watchOnly,
+    );
     await view.init(opts.image, opts.onLoading);
     return view;
   }
@@ -145,8 +157,10 @@ export class GameView {
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
-      // The table and La boîte are painted by the page underneath.
-      backgroundAlpha: 0,
+      // The table and La boîte are painted by the page underneath; a replay
+      // paints its own table, so a video of the canvas shows it.
+      backgroundAlpha: this.watchOnly ? 1 : 0,
+      background: this.look.table,
     });
     this.host.appendChild(this.app.canvas);
     this.app.canvas.classList.add('game-canvas');
@@ -276,6 +290,14 @@ export class GameView {
     for (const id of this.board.tray) this.home(id);
     this.layoutTray();
     this.cb.onChange({ merged: 0, locked: false });
+  }
+
+  /** Puts these pieces where the board says, after the board was changed from outside (replay). */
+  refresh(ids: Iterable<number>): void {
+    for (const id of ids) this.home(id);
+    this.layoutTray();
+    this.refreshLockedCache();
+    this.requestRender();
   }
 
   /** Fits the view to the board and every piece on the table. */
@@ -520,6 +542,24 @@ export class GameView {
       canvas.addEventListener(type, fn as EventListener, opts);
       this.cleanup.push(() => canvas.removeEventListener(type, fn as EventListener));
     };
+    if (!this.watchOnly) this.bindPointers(on);
+
+    // The areas change size when the tablet is turned or the panel moves:
+    // resize the canvas, measure again and redraw (rendering is on demand).
+    const ro = new ResizeObserver(() => {
+      this.app.resize();
+      this.measure();
+      this.layoutTray();
+      this.requestRender();
+    });
+    ro.observe(this.host);
+    ro.observe(this.regions.tray);
+    this.cleanup.push(() => ro.disconnect());
+  }
+
+  private bindPointers(
+    on: <K extends keyof HTMLElementEventMap>(type: K, fn: (e: HTMLElementEventMap[K]) => void, opts?: AddEventListenerOptions) => void,
+  ) {
     on('pointerdown', (e) => this.onDown(e));
     on('pointermove', (e) => this.onMove(e));
     on('pointerup', (e) => this.onUp(e));
@@ -536,18 +576,6 @@ export class GameView {
       }
     }, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
-
-    // The areas change size when the tablet is turned or the panel moves:
-    // resize the canvas, measure again and redraw (rendering is on demand).
-    const ro = new ResizeObserver(() => {
-      this.app.resize();
-      this.measure();
-      this.layoutTray();
-      this.requestRender();
-    });
-    ro.observe(this.host);
-    ro.observe(this.regions.tray);
-    this.cleanup.push(() => ro.disconnect());
   }
 
   private onDown(e: PointerEvent) {

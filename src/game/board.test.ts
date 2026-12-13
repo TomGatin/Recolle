@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generatePuzzle } from '../generator/puzzle';
 import { createRng } from '../generator/rng';
-import { Board } from './board';
+import { applyEvent, Board, type ReplayLog } from './board';
 
 const def = generatePuzzle({ width: 400, height: 400, cols: 4, rows: 4, seed: 7, style: 'classic' });
 const tol = 20;
@@ -130,5 +130,38 @@ describe('Board', () => {
     const b = new Board(def, { pos, group, locked });
     expect(b.tray).toEqual([]);
     expect(b.rot(3)).toBe(0);
+  });
+});
+
+describe('replay', () => {
+  it('plays a recorded game again to the same state', () => {
+    const def = generatePuzzle({ width: 800, height: 600, cols: 4, rows: 3, seed: 5, style: 'classic' });
+    const live = new Board(def);
+    const rng = createRng(11);
+    live.scatter(rng);
+    live.scatterRotations(rng);
+    let clock = 0;
+    const log: ReplayLog = { start: live.snapshot(), events: [] };
+    live.recorder = { log, now: () => (clock += 250) };
+
+    // A game: turn pieces upright, tidy up, take pieces out and drop them home.
+    for (const p of def.pieces) while (live.rot(p.id) !== 0) live.rotate(p.id);
+    live.storeAll(rng);
+    live.store(def.pieces[0].id, 0);
+    for (const p of def.pieces) {
+      if (live.inTray(p.id)) live.unstore(p.id, p.bounds.x + 3, p.bounds.y - 2);
+      const gid = live.groupOf(p.id);
+      live.moveGroup(gid, p.bounds.x - live.x(p.id) + 1, p.bounds.y - live.y(p.id));
+      live.drop(gid, 10);
+    }
+    expect(live.isComplete()).toBe(true);
+    expect(log.events.length).toBeGreaterThan(12);
+    expect(log.events.every((e, i) => i === 0 || e.t > log.events[i - 1].t)).toBe(true);
+
+    const again = new Board(def, structuredClone({ ...log.start, group: def.pieces.map((p) => p.id), locked: def.pieces.map(() => false) }));
+    for (const e of JSON.parse(JSON.stringify(log.events))) applyEvent(again, e);
+    expect(again.isComplete()).toBe(true);
+    expect(again.state.pos).toEqual(live.state.pos);
+    expect(again.state.tray).toEqual(live.state.tray);
   });
 });

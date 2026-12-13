@@ -936,7 +936,8 @@ button.new-btn {
 .win-credit .credit {
   color: var(--surface-muted);
 }
-.credit-dialog {
+.credit-dialog,
+.gift-dialog {
   width: min(460px, calc(100% - 2 * var(--pad)));
   border: none;
   border-radius: var(--radius);
@@ -944,10 +945,12 @@ button.new-btn {
   background: var(--surface);
   color: var(--surface-text);
 }
-.credit-dialog::backdrop {
+.credit-dialog::backdrop,
+.gift-dialog::backdrop {
   background: #0007;
 }
-.credit-dialog h2 {
+.credit-dialog h2,
+.gift-dialog h2 {
   margin: 0 0 10px;
   font-size: 1.2rem;
 }
@@ -1485,4 +1488,99 @@ button.new-btn {
 [data-layout='phone'] .colours {
   flex-wrap: nowrap;
   gap: 4px;
+}
+
+/* ---------------------------------------------------------------- replay */
+
+.win-card .watch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.replay-tray {
+  display: none;
+}
+.replay-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.replay-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+}
+.replay-note {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.tool[disabled] {
+  opacity: 0.5;
+}
+
+/* ---------------------------------------------------------------- gift */
+
+.gift-dialog p {
+  margin: 0 0 14px;
+}
+.gift-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+.gift-dialog .optional {
+  font-weight: 400;
+  opacity: 0.75;
+}
+.gift-dialog input,
+.gift-dialog textarea {
+  min-height: var(--touch);
+  padding: 10px 12px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+.gift-note:empty {
+  display: none;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.dialog-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+}
+.win-gift {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  text-align: left;
+}
+.win-gift blockquote {
+  margin: 0;
+  font-size: 1.1rem;
+  white-space: pre-line;
+}
+.win-gift figcaption {
+  margin-top: 6px;
+  font-weight: 700;
+}
+.win-gift figcaption::before {
+  content: '— ';
+}
+.win-gift figcaption:empty {
+  display: none;
 }
