@@ -21,6 +21,13 @@ export default defineConfig({
         orientation: 'any',
         background_color: '#C9AD86',
         theme_color: '#C9AD86',
+        // Android: "Share → Recolle" from the gallery, Chrome or any app.
+        share_target: {
+          action: './share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'image', accept: ['image/*'] }] },
+        },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -28,6 +35,23 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Receives pictures shared from other apps (public/share-target.js).
+        importScripts: ['share-target.js'],
+        runtimeCaching: [
+          {
+            // The library catalog: fresh when online, the last copy offline.
+            urlPattern: ({ url }) => url.pathname.endsWith('/catalog.json'),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'recolle-catalog', networkTimeoutSeconds: 4 },
+          },
+          {
+            // Library thumbnails, so browsing again is quick.
+            urlPattern: ({ request, url }) =>
+              request.destination === 'image' && /(^|\.)(wikimedia\.org|unsplash\.com|pexels\.com)$/.test(url.hostname),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'recolle-thumbs', expiration: { maxEntries: 400, maxAgeSeconds: 30 * 86400 } },
+          },
+        ],
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
         // French only needs the Latin subsets; skip the others to keep the install small.
         globIgnores: ['**/*-vietnamese-*.woff2', '**/*-italic.woff2'],
@@ -35,6 +59,6 @@ export default defineConfig({
     }),
   ],
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
   },
 });

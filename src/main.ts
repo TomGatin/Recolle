@@ -3,8 +3,11 @@ import './style.css';
 import './install/banner';
 import { requestPersistence } from './storage/db';
 import { loadTheme } from './theme';
+import type { Catalog, CatalogImage, DailyEntry } from './library/catalog';
+import { startDaily } from './library/start';
 import { appearanceScreen } from './ui/appearance';
-import { createScreen } from './ui/create';
+import { createScreen, type PictureOrigin } from './ui/create';
+import { libraryScreen } from './ui/library';
 import type { Screen } from './ui/dom';
 import { homeScreen } from './ui/home';
 import { watchLayout } from './ui/layout';
@@ -24,7 +27,15 @@ function show(screen: Screen) {
  * entry on top of it, so Android's back button returns home.
  */
 function goHome() {
-  show(homeScreen({ onNew: openCreate, onOpen: openPlay, onAppearance: openAppearance }));
+  show(
+    homeScreen({
+      onNew: (file) => openCreate(file),
+      onOpen: openPlay,
+      onAppearance: openAppearance,
+      onLibrary: openLibrary,
+      onDaily: openDaily,
+    }),
+  );
 }
 
 function back() {
@@ -32,17 +43,51 @@ function back() {
   else goHome();
 }
 
-function openCreate(file: File) {
-  history.pushState({ screen: 'create' }, '');
+function openCreate(file: File, origin?: PictureOrigin) {
+  // From the library, the create screen replaces it: back returns home.
+  if (history.state?.screen) history.replaceState({ screen: 'create' }, '');
+  else history.pushState({ screen: 'create' }, '');
   show(
-    createScreen(file, {
-      onBack: back,
-      onCreated: (id) => {
-        history.replaceState({ screen: 'play' }, '');
-        show(playScreen(id, playActions));
+    createScreen(
+      file,
+      {
+        onBack: back,
+        onCreated: (id) => {
+          history.replaceState({ screen: 'play' }, '');
+          show(playScreen(id, playActions));
+        },
       },
+      origin,
+    ),
+  );
+}
+
+function openLibrary(catalog: Catalog) {
+  history.pushState({ screen: 'library' }, '');
+  show(
+    libraryScreen(catalog, {
+      onBack: back,
+      onPick: (file: File, image: CatalogImage) => openCreate(file, { title: image.credit.title, credit: image.credit }),
     }),
   );
+}
+
+async function openDaily(entry: DailyEntry, onProgress: (f: number) => void) {
+  const id = await startDaily(entry, onProgress);
+  openPlay(id);
+}
+
+/** A picture shared to Recolle from another app (Android share sheet), kept by the service worker. */
+async function takeSharedImage(): Promise<File | undefined> {
+  if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return undefined;
+  history.replaceState(null, '', location.pathname);
+  const cache = await caches.open('recolle-share');
+  const key = new URL('./shared-image', document.baseURI).href;
+  const res = await cache.match(key);
+  if (!res) return undefined;
+  await cache.delete(key);
+  const name = decodeURIComponent(res.headers.get('x-name') || 'image.jpg');
+  return new File([await res.blob()], name, { type: res.headers.get('content-type') || 'image/jpeg' });
 }
 
 const playActions = {
@@ -65,5 +110,9 @@ window.addEventListener('popstate', () => goHome());
 history.replaceState(null, '');
 watchLayout();
 // The saved theme is applied before the first screen, so it never flashes.
-loadTheme().finally(goHome);
+loadTheme()
+  .finally(goHome)
+  .then(takeSharedImage)
+  .then((file) => file && openCreate(file))
+  .catch(() => {});
 requestPersistence();

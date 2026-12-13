@@ -8,6 +8,7 @@ import { currentTheme, onThemeChange, setTheme } from '../theme';
 import { ICONS } from './icons';
 import { onLayoutChange } from './layout';
 import { keepScreenOn } from './wakelock';
+import { creditLine } from './credit';
 import { currentBudget } from '../game/budget';
 
 export interface PlayActions {
@@ -22,6 +23,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       <header class="top">
         <button class="icon back" aria-label="Retour">${ICONS.back}</button>
         <h1 class="display title"></h1>
+        <button class="icon info" aria-label="D'où vient l'image" hidden>${ICONS.info}</button>
         <div class="stats"><span class="timer" aria-label="Temps de jeu">0:00</span><span class="progress display">0 %</span></div>
       </header>
       <div class="play-body">
@@ -41,11 +43,17 @@ export function playScreen(id: string, actions: PlayActions): Screen {
           </div>
         </aside>
       </div>
+      <dialog class="credit-dialog">
+        <h2>D'où vient l'image</h2>
+        <div class="credit-body"></div>
+        <form method="dialog"><button class="primary">Fermer</button></form>
+      </dialog>
       <div class="loading"><div class="spinner"></div><span>Découpage des pièces…</span></div>
       <div class="win" hidden>
         <div class="win-card">
           <h2 class="display">Bravo !</h2>
           <p class="win-text"></p>
+          <div class="win-credit"></div>
           <div class="win-stats" aria-hidden="true">
             <span><b class="display win-count"></b>pièces</span>
             <span><b class="display win-time"></b>de jeu</span>
@@ -160,6 +168,21 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     rec = await getPuzzle(id);
     if (!rec || destroyed) return;
     $(el, '.title').textContent = rec.title;
+    if (rec.credit) {
+      const credit = rec.credit;
+      const info = $(el, '.info');
+      info.hidden = false;
+      const body = $(el, '.credit-body');
+      if (credit.title) {
+        const t = document.createElement('p');
+        t.className = 'credit-title';
+        t.textContent = credit.title;
+        body.append(t);
+      }
+      body.append(creditLine(credit));
+      $(el, '.win-credit').append(creditLine(credit));
+      info.addEventListener('click', () => $<HTMLDialogElement>(el, '.credit-dialog').showModal());
+    }
     const bitmap = await createImageBitmap(rec.image);
     const def = generatePuzzle(rec.params);
     board = new Board(def, rec.state);
@@ -189,6 +212,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
           pause();
           rec!.completedAt = Date.now();
           saveNow();
+          if (rec!.dailyDate) markDailyDone(rec!.dailyDate);
           updateStats();
           showWin();
         },
@@ -234,4 +258,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       view?.destroy();
     },
   };
+}
+
+/** Remembers that the puzzle of a day was finished, for the days-in-a-row count. */
+async function markDailyDone(date: string) {
+  const done = await getSetting<string[]>('dailyDone', []);
+  if (!done.includes(date)) await setSetting('dailyDone', [...done, date].slice(-400));
 }

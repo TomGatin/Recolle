@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { BoardState } from '../game/board';
 import type { PuzzleParams } from '../generator/puzzle';
+import type { Credit } from '../library/catalog';
 
 export interface PuzzleRecord {
   id: string;
@@ -16,6 +17,12 @@ export interface PuzzleRecord {
   elapsedMs: number;
   progress: number;
   completedAt?: number;
+  /** Where the picture comes from (missing: an imported photo). */
+  source?: 'import' | 'library' | 'daily';
+  /** Author and site of a library picture, shown in the game. */
+  credit?: Credit;
+  /** For the puzzle of the day: its date, YYYY-MM-DD. */
+  dailyDate?: string;
 }
 
 /** One app setting (theme, and later sound, vibration…). */

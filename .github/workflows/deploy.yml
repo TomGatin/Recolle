@@ -1,11 +1,14 @@
 name: Deploy to GitHub Pages
 
 # Pull requests are tested; only main (after a merge) is deployed.
+# Every Monday the app is rebuilt with a fresh library catalog.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
 
 permissions:
   contents: read
@@ -27,6 +30,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # Library and puzzle of the day. The keys stay in GitHub secrets: only
+      # the finished catalog is published. If the sources fail, the app still
+      # deploys, with the library hidden.
+      - name: Build the library catalog
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        run: npm run catalog
+        env:
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          PREVIOUS_CATALOG_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/catalog.json
+          CATALOG_USER_AGENT: Recolle catalog builder/1.0 (${{ github.server_url }}/${{ github.repository }})
       - run: npm run build
       # End-to-end tests on phone and tablet screens.
       - run: npx playwright install --with-deps chromium

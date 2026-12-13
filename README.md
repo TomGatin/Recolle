@@ -1,12 +1,16 @@
 # Recolle
 
-Turn your photos into jigsaw puzzles. Offline, ad-free, no account.
+Turn your photos into jigsaw puzzles, or pick a picture from the library. Ad-free, no account, and puzzles play offline.
 
 Recolle is a PWA (installable web app). It runs on Android and iPhone without going through an app store, and everything stays on the device. It is designed first for an **Android tablet in landscape**, and stays comfortable on a phone. The app's interface is in French, written for people who are not at ease with technology: no setup, plain words, big touch targets.
 
 ## Features
 
 - Puzzles from your own photos: crop, pick 12 to 2000 pieces (1000 on a phone), classic or square cut.
+- **Bibliothèque**: pictures by theme (animals, landscapes, paintings, space…), when online. A picture is downloaded when its puzzle is created and saved with it, so the puzzle then plays offline.
+- **Puzzle du jour**: one picture a day, the same for everyone, 100 pieces, with a count of days in a row. The next 7 days' pictures are kept on the device, so it works offline for a week.
+- Credits: the author, site and licence of a library picture are shown in the game (ⓘ button) and on the win screen.
+- **Share to Recolle** on Android (installed app): from the gallery, Chrome or any app, "Share → Recolle" opens the create screen with the picture.
 - Procedural cutting: the same seed always gives the same puzzle.
 - Snapping, groups of joined pieces, autosave, resume where you left off.
 - **La boîte**, the piece tray: drag a loose piece into it to tidy the table, drag it back out, or put every loose piece away with **Tout ranger**. A column beside the table on a landscape tablet, a strip below it elsewhere.
@@ -18,7 +22,7 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 - Three looks, switchable in **Apparence**: Carton (default), Labo photo and Bois peint. They share every screen; the game table changes with them, even mid-game.
 - Three layouts: tablet landscape (side panel), tablet portrait and phone (bottom bar).
 - Guided install: a banner offers one-tap install on Android and shows the steps on iPhone.
-- Works offline once installed; fonts are bundled.
+- Works offline once installed (except the library); fonts are bundled.
 
 ## Run locally
 
@@ -29,6 +33,7 @@ npm test          # unit tests (generator, game logic, layouts)
 npm run e2e       # end-to-end tests on tablet landscape, tablet portrait and phone
 npm run build     # production build in dist/
 npm run preview   # serves dist/ on http://localhost:4173
+npm run catalog   # builds public/catalog.json for the library (needs internet)
 ```
 
 The first `npm run e2e` needs a browser: `npx playwright install chromium`.
@@ -41,6 +46,22 @@ Add `?debug` to the URL to expose `window.recolle` (board, view and `setTheme`) 
 - CI (`.github/workflows/deploy.yml`) runs the unit and end-to-end tests on every pull request.
 - Only a merge into `main` deploys to GitHub Pages: https://tomgatin.github.io/Recolle/
 - Commits follow Conventional Commits, one per feature, in English.
+
+## Library catalog
+
+The library and the puzzle of the day come from `public/catalog.json`, built by `scripts/build_catalog.ts` (one file per source in `scripts/sources/`). The deploy workflow runs it on every merge and every Monday, then publishes the catalog with the app. Users never need a key: the app only reads the catalog and downloads the pictures from the sites' image servers.
+
+| Source | Needs | Used for |
+|---|---|---|
+| Wikimedia Commons (featured pictures, free licences) | nothing | every theme, paintings included |
+| Unsplash | secret `UNSPLASH_ACCESS_KEY` | more photos per theme, and the puzzle of the day from the topics its editors pick (Nature, Travel, Animals, Wallpapers, Architecture); without the key, the puzzle of the day is picked from every theme |
+| Pexels | secret `PEXELS_API_KEY` | more photos per theme (Pexels gives no new keys for now: optional) |
+
+Secrets go in the repository's Settings → Secrets and variables → Actions. Themes and their searches are in `src/library/themes.ts`.
+
+- Only pictures whose licence allows changes are kept (Commons: CC0, public domain, CC BY, CC BY-SA, GFDL; Unsplash and Pexels licences), and captions with unsuitable words are left out.
+- Days already planned for the puzzle of the day keep their picture when the catalog is rebuilt (the script reads the published catalog first), so today's puzzle never changes during the day.
+- If every source fails, the deploy goes on with the library hidden.
 
 ## Install on a device
 
@@ -64,8 +85,11 @@ Once installed, the app works without a network connection.
 | `src/theme/` | The three themes (game look in `themes.ts`), saving and applying the chosen one, bundled fonts. Colours and fonts are CSS variables under `[data-theme]` in `src/style.css`. |
 | `src/install/` | Install help banner and the rules deciding which help to show. |
 | `src/image/` | Photo import (EXIF orientation), cropping, downscaling to 4096 px at most. |
-| `src/storage/` | IndexedDB (Dexie): puzzles and settings. |
-| `src/ui/` | Screens (home, create, game, Apparence), puzzle cards per theme, screen formats (`layout.ts`, sets `data-layout`), keeping the screen on (`wakelock.ts`). |
+| `src/library/` | Library themes, catalog reading and checks, puzzle of the day (date, plan, days in a row), downloads and offline pictures. |
+| `scripts/` | The catalog builder and its sources (run in CI). |
+| `public/share-target.js` | Service worker part receiving pictures shared from other apps. |
+| `src/storage/` | IndexedDB (Dexie): puzzles (with their credit) and settings. |
+| `src/ui/` | Screens (home, library, create, game, Apparence), puzzle cards per theme, screen formats (`layout.ts`, sets `data-layout`), keeping the screen on (`wakelock.ts`). |
 | `e2e/` | Playwright tests, run on the three screen formats. |
 
 ## Roadmap
@@ -75,7 +99,7 @@ Once installed, the app works without a network connection.
 - [x] Step 2: screens restyled to the mockups.
 - [x] Step 3: La boîte (piece tray), Modèle / Bords / Tout voir tools, two-handed dragging, rotation.
 - [x] Step 4: performance for big puzzles (texture atlas, worker).
-- [ ] Step 5: online library by theme and puzzle of the day.
+- [x] Step 5: online library by theme and puzzle of the day.
 - [ ] Step 6: Voronoi and hexagonal cuts, sliding, swap and mystery modes.
 - [ ] Step 7: image analysis, colour filter, adaptive cutting, replay, `.puzzle` gift mode.
 - [ ] Step 8: accessibility and polish.
