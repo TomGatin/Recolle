@@ -1,5 +1,6 @@
-import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { flatten, pointInPolygon, type Pt } from '../generator/geometry';
+import type { GameLook } from '../theme/themes';
 import { Board, type SnapResult } from './board';
 import { pieceTextureScale, renderPiece } from './textures';
 
@@ -25,9 +26,14 @@ export class GameView {
   private world = new Container();
   private boardLayer = new Container();
   private lockedLayer = new Container();
+  /** Shadows of the free pieces, drawn as one layer so overlaps stay even. */
+  private shadowLayer = new Container();
   private pieceLayer = new Container();
+  private boardShape = new Graphics();
+  private shadowBlur = new BlurFilter({ strength: 0, quality: 3 });
   private ghost?: Sprite;
   private sprites: Sprite[] = [];
+  private shadows: Sprite[] = [];
   private spriteId = new Map<unknown, number>();
   private hitPolys: Pt[][] = [];
   private pad = 0;
@@ -42,16 +48,18 @@ export class GameView {
     private host: HTMLElement,
     private board: Board,
     private cb: GameCallbacks,
+    private look: GameLook,
   ) {}
 
   static async create(
     host: HTMLElement,
     board: Board,
     image: CanvasImageSource,
+    look: GameLook,
     cb: GameCallbacks,
     onLoading?: (fraction: number) => void,
   ): Promise<GameView> {
-    const view = new GameView(host, board, cb);
+    const view = new GameView(host, board, cb, look);
     await view.init(image, onLoading);
     return view;
   }
@@ -63,26 +71,19 @@ export class GameView {
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
-      background: '#2a2540',
+      background: this.look.table,
     });
     this.host.appendChild(this.app.canvas);
     this.app.canvas.style.touchAction = 'none';
     this.app.stage.addChild(this.world);
-    this.world.addChild(this.boardLayer, this.lockedLayer, this.pieceLayer);
+    this.world.addChild(this.boardLayer, this.lockedLayer, this.shadowLayer, this.pieceLayer);
 
     const def = this.board.def;
     const { width: W, height: H } = def.params;
-    const size = Math.min(def.pieceWidth, def.pieceHeight);
-    this.boardLayer.addChild(
-      new Graphics()
-        .rect(0, 0, W, H)
-        .fill({ color: 0x1d1930 })
-        .stroke({ color: 0xffffff, alpha: 0.18, width: size * 0.03 }),
-    );
+    this.boardLayer.addChild(this.boardShape);
     this.ghost = new Sprite(Texture.from(makeGhost(image, W, H)));
     this.ghost.width = W;
     this.ghost.height = H;
-    this.ghost.alpha = 0.22;
     this.ghost.visible = false;
     this.boardLayer.addChild(this.ghost);
 
@@ -92,13 +93,20 @@ export class GameView {
     for (let i = 0; i < n; i++) {
       const piece = def.pieces[i];
       const img = renderPiece(piece, def, image, scale, pad);
-      const sprite = new Sprite(Texture.from(img.canvas));
+      const texture = Texture.from(img.canvas);
+      const sprite = new Sprite(texture);
       sprite.scale.set(1 / scale);
       this.sprites.push(sprite);
+      // Same texture, tinted: the piece's silhouette becomes its shadow.
+      const shadow = new Sprite(texture);
+      shadow.scale.set(1 / scale);
+      this.shadows.push(shadow);
+      this.shadowLayer.addChild(shadow);
       this.spriteId.set(sprite, i);
       this.hitPolys.push(flatten(piece.outline, 6));
       this.placeSprite(i);
       (this.board.isLocked(i) ? this.lockedLayer : this.pieceLayer).addChild(sprite);
+      shadow.visible = !this.board.isLocked(i);
       if (i % 24 === 23) {
         onLoading?.((i + 1) / n);
         await nextFrame();
@@ -106,8 +114,35 @@ export class GameView {
     }
     onLoading?.(1);
 
+    this.setLook(this.look);
     this.bindInput();
     this.fitView();
+  }
+
+  /** Applies a theme's table, board and shadow; works mid-game. */
+  setLook(look: GameLook): void {
+    this.look = look;
+    const def = this.board.def;
+    const { width: W, height: H } = def.params;
+    const size = Math.min(def.pieceWidth, def.pieceHeight);
+    const { frame, fill, line } = look.board;
+    const g = this.boardShape.clear();
+    if (frame) {
+      const m = frame.margin * size;
+      g.roundRect(-m, -m, W + 2 * m, H + 2 * m, frame.radius * size).fill({ color: frame.color });
+    }
+    g.rect(0, 0, W, H)
+      .fill({ color: fill })
+      .stroke({ color: line.color, alpha: line.alpha, width: line.width * size });
+
+    const sh = look.shadow;
+    for (const s of this.shadows) s.tint = sh.color;
+    this.shadowLayer.alpha = sh.alpha;
+    this.shadowLayer.position.set(sh.dx * size, sh.dy * size);
+    this.shadowLayer.filters = sh.blur > 0 ? [this.shadowBlur] : [];
+    if (this.ghost) this.ghost.alpha = look.ghostAlpha;
+    this.app.renderer.background.color = look.table;
+    this.requestRender();
   }
 
   setGhost(visible: boolean): void {
@@ -137,12 +172,19 @@ export class GameView {
     this.renderQueued = true;
     requestAnimationFrame(() => {
       this.renderQueued = false;
+      // The blur is set in screen pixels, so it follows the zoom.
+      const def = this.board.def;
+      this.shadowBlur.strength =
+        this.look.shadow.blur * Math.min(def.pieceWidth, def.pieceHeight) * this.world.scale.x;
       this.app.render();
     });
   }
 
   private placeSprite(id: number) {
-    this.sprites[id].position.set(this.board.x(id) - this.pad, this.board.y(id) - this.pad);
+    const x = this.board.x(id) - this.pad;
+    const y = this.board.y(id) - this.pad;
+    this.sprites[id].position.set(x, y);
+    this.shadows[id].position.set(x, y);
   }
 
   private toWorld(p: Pt): Pt {
@@ -201,6 +243,15 @@ export class GameView {
       this.zoomAt(this.screenPoint(e), this.world.scale.x * Math.exp(-e.deltaY * 0.0015));
     }, { passive: false });
     on('contextmenu', (e) => e.preventDefault());
+
+    // The stage changes size when the tablet is turned or the panel moves:
+    // resize the canvas and redraw (rendering is on demand).
+    const ro = new ResizeObserver(() => {
+      this.app.resize();
+      this.requestRender();
+    });
+    ro.observe(this.host);
+    this.cleanup.push(() => ro.disconnect());
   }
 
   private onDown(e: PointerEvent) {
@@ -282,7 +333,11 @@ export class GameView {
     for (const m of members) this.placeSprite(m);
     if (result.locked) {
       // Locked pieces go below the free ones and no longer move.
-      for (const m of members) this.lockedLayer.addChild(this.sprites[m]);
+      // Lying flat on the board, they cast no shadow.
+      for (const m of members) {
+        this.lockedLayer.addChild(this.sprites[m]);
+        this.shadows[m].visible = false;
+      }
     }
     if (result.merged > 0 || result.locked) navigator.vibrate?.(result.locked ? 25 : 12);
     this.requestRender();

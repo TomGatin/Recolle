@@ -8,14 +8,14 @@ const MAX_PIECE_TEXTURE = 512;
 
 export interface PieceImage {
   canvas: HTMLCanvasElement;
-  /** Margin (in image pixels) around the piece's box, for the shadow. */
+  /** Margin (in image pixels) around the piece's box, for the bevel. */
   pad: number;
   /** Texture pixels per image pixel. */
   scale: number;
 }
 
 export function pieceTextureScale(def: PuzzleDef): { scale: number; pad: number } {
-  const pad = 0.06 * Math.min(def.pieceWidth, def.pieceHeight);
+  const pad = 0.03 * Math.min(def.pieceWidth, def.pieceHeight);
   let area = 0;
   for (const p of def.pieces) area += (p.bounds.w + 2 * pad) * (p.bounds.h + 2 * pad);
   const scale = Math.min(
@@ -26,7 +26,11 @@ export function pieceTextureScale(def: PuzzleDef): { scale: number; pad: number 
   return { scale, pad };
 }
 
-/** Draws a piece: clipped image, bevel, thin outline and drop shadow. */
+/**
+ * Draws a piece: clipped image, bevel and thin outline. The shadow is not
+ * baked in: the game view draws it from the same texture, so the theme can
+ * change it at any time.
+ */
 export function renderPiece(
   piece: PieceDef,
   def: PuzzleDef,
@@ -46,16 +50,6 @@ export function renderPiece(
 
   const path = new Path2D();
   tracePath(path, outline, ox, oy);
-
-  // Drop shadow (shadow blur is expressed in canvas pixels).
-  ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-  ctx.shadowBlur = pad * scale * 0.7;
-  ctx.shadowOffsetX = pad * scale * 0.25;
-  ctx.shadowOffsetY = pad * scale * 0.35;
-  ctx.fillStyle = '#222';
-  ctx.fill(path);
-  ctx.restore();
 
   // Clipped image: only the useful area of the source image is copied.
   ctx.save();
