@@ -5,7 +5,6 @@
  *
  * Environment (all optional):
  * - UNSPLASH_ACCESS_KEY, PEXELS_API_KEY: add those sources.
- * - UNSPLASH_DAILY_COLLECTION: Unsplash collection id for the puzzle of the day.
  * - PREVIOUS_CATALOG_URL: the published catalog, so days already planned keep their picture.
  * - CATALOG_USER_AGENT: how the script introduces itself to the APIs (with a contact URL).
  *
@@ -16,7 +15,7 @@ import { parseCatalog, type Catalog, type CatalogImage, type DailyEntry } from '
 import { dateKey, planDays } from '../src/library/daily.ts';
 import { LIBRARY_THEMES } from '../src/library/themes.ts';
 import { pexelsEnabled, pexelsSearch } from './sources/pexels.ts';
-import { unsplashCollection, unsplashEnabled, unsplashSearch } from './sources/unsplash.ts';
+import { unsplashTopics, unsplashEnabled, unsplashSearch } from './sources/unsplash.ts';
 import { wikimediaSearch } from './sources/wikimedia.ts';
 
 const OUT = 'public/catalog.json';
@@ -70,13 +69,14 @@ for (const theme of LIBRARY_THEMES) {
   if (images.length) themes[theme.id] = images;
 }
 
-const collection = process.env.UNSPLASH_DAILY_COLLECTION;
+// Unsplash topics picked by its editors make a list of their own for the
+// puzzle of the day; without the key, it comes from every theme.
+const DAILY_TOPICS = ['nature', 'travel', 'animals', 'wallpapers', 'architecture-interior'];
 let pool: CatalogImage[] = [];
-if (collection && unsplashEnabled()) {
+if (unsplashEnabled()) {
   console.log('Puzzle of the day');
-  pool = await attempt('Unsplash collection', () => unsplashCollection(collection));
+  pool = await attempt('Unsplash topics', () => unsplashTopics(DAILY_TOPICS));
 }
-// No collection yet: the puzzle of the day comes from every theme.
 if (!pool.length) pool = Object.values(themes).flat();
 
 const total = Object.values(themes).reduce((n, l) => n + l.length, 0);

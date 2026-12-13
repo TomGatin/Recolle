@@ -54,11 +54,10 @@ The library and the puzzle of the day come from `public/catalog.json`, built by 
 | Source | Needs | Used for |
 |---|---|---|
 | Wikimedia Commons (featured pictures, free licences) | nothing | every theme, paintings included |
-| Unsplash | secret `UNSPLASH_ACCESS_KEY` | more photos per theme |
-| Pexels | secret `PEXELS_API_KEY` | more photos per theme |
-| An Unsplash collection | variable `UNSPLASH_DAILY_COLLECTION` (collection id) and the Unsplash key | the puzzle of the day; without it, it is picked from every theme |
+| Unsplash | secret `UNSPLASH_ACCESS_KEY` | more photos per theme, and the puzzle of the day from the topics its editors pick (Nature, Travel, Animals, Wallpapers, Architecture); without the key, the puzzle of the day is picked from every theme |
+| Pexels | secret `PEXELS_API_KEY` | more photos per theme (Pexels gives no new keys for now: optional) |
 
-Secrets and variables go in the repository's Settings → Secrets and variables → Actions. Themes and their searches are in `src/library/themes.ts`.
+Secrets go in the repository's Settings → Secrets and variables → Actions. Themes and their searches are in `src/library/themes.ts`.
 
 - Only pictures whose licence allows changes are kept (Commons: CC0, public domain, CC BY, CC BY-SA, GFDL; Unsplash and Pexels licences), and captions with unsuitable words are left out.
 - Days already planned for the puzzle of the day keep their picture when the catalog is rebuilt (the script reads the published catalog first), so today's puzzle never changes during the day.

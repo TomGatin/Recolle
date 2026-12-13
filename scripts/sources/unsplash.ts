@@ -50,13 +50,21 @@ export async function unsplashSearch(query: string): Promise<CatalogImage[]> {
   return data.results.map(toImage).filter((x): x is CatalogImage => !!x);
 }
 
-/** Every photo of a collection (the developer's list for the puzzle of the day). */
-export async function unsplashCollection(id: string): Promise<CatalogImage[]> {
+/**
+ * Photos of Unsplash topics, which its editors pick by hand: the list for the
+ * puzzle of the day, apart from the library and with nothing to maintain.
+ */
+export async function unsplashTopics(slugs: string[], perTopic = 30): Promise<CatalogImage[]> {
   const out: CatalogImage[] = [];
-  for (let page = 1; page <= 10; page++) {
-    const photos = await get<Photo[]>(`/collections/${encodeURIComponent(id)}/photos?per_page=30&page=${page}`);
-    out.push(...photos.map(toImage).filter((x): x is CatalogImage => !!x));
-    if (photos.length < 30) break;
+  for (const slug of slugs) {
+    const q = new URLSearchParams({ per_page: String(perTopic), orientation: 'landscape', order_by: 'popular' });
+    try {
+      const photos = await get<Photo[]>(`/topics/${encodeURIComponent(slug)}/photos?${q}`);
+      out.push(...photos.map(toImage).filter((x): x is CatalogImage => !!x));
+    } catch (err) {
+      // A topic renamed on Unsplash must not cost the others.
+      console.warn(`  Unsplash topic ${slug}: ${(err as Error).message}`);
+    }
   }
   return out;
 }
