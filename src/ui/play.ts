@@ -4,6 +4,9 @@ import { generatePuzzle } from '../generator/puzzle';
 import { createRng, randomSeed } from '../generator/rng';
 import { getPuzzle, savePuzzle, type PuzzleRecord } from '../storage/db';
 import { $, formatDuration, html, type Screen } from './dom';
+import { currentTheme, onThemeChange, setTheme } from '../theme';
+import { ICONS } from './icons';
+import { onLayoutChange } from './layout';
 
 export interface PlayActions {
   onBack(): void;
@@ -15,18 +18,25 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   const el = html(`
     <div class="screen play">
       <header class="top">
-        <button class="icon back" aria-label="Retour">←</button>
-        <div class="stats"><span class="progress">0 %</span><span class="timer">0:00</span></div>
-        <button class="tool ghost" aria-pressed="false" title="Afficher le modèle">Modèle</button>
-        <button class="tool fit" title="Tout voir">Cadrer</button>
+        <button class="icon back" aria-label="Retour">${ICONS.back}</button>
+        <h1 class="display title"></h1>
+        <div class="stats"><span class="timer" aria-label="Temps de jeu">0:00</span><span class="progress display">0 %</span></div>
       </header>
-      <div class="stage"></div>
+      <div class="play-body">
+        <div class="stage"></div>
+        <aside class="panel">
+          <div class="tools">
+            <button class="tool ghost" aria-pressed="false">${ICONS.eye}Modèle</button>
+            <button class="tool fit">${ICONS.fit}Tout voir</button>
+          </div>
+        </aside>
+      </div>
       <div class="loading"><div class="spinner"></div><span>Découpage des pièces…</span></div>
       <div class="win" hidden>
         <div class="win-card">
-          <h2>Bravo !</h2>
+          <h2 class="display">Bravo !</h2>
           <p class="win-text"></p>
-          <button class="primary replay">Rejouer (nouvelle découpe)</button>
+          <button class="primary replay">Rejouer, avec une nouvelle découpe</button>
           <button class="secondary home">Accueil</button>
         </div>
       </div>
@@ -80,6 +90,9 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     } else resume();
   };
   document.addEventListener('visibilitychange', onVisibility);
+  const offTheme = onThemeChange((t) => view?.setLook(t.game));
+  // After turning the tablet, show the whole puzzle again once the stage has its new size.
+  const offLayout = onLayoutChange(() => requestAnimationFrame(() => requestAnimationFrame(() => view?.fitView())));
   window.addEventListener('pagehide', saveNow);
 
   const showWin = () => {
@@ -112,6 +125,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   (async () => {
     rec = await getPuzzle(id);
     if (!rec || destroyed) return;
+    $(el, '.title').textContent = rec.title;
     const bitmap = await createImageBitmap(rec.image);
     const def = generatePuzzle(rec.params);
     board = new Board(def, rec.state);
@@ -125,6 +139,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       stage,
       board,
       bitmap,
+      currentTheme().game,
       {
         onChange: () => {
           updateStats();
@@ -147,7 +162,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     }
     view = v;
     // Test hook: opening the app with ?debug exposes the board and the view.
-    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { recolle: { board, view: v } });
+    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { recolle: { board, view: v, setTheme } });
     $(el, '.loading').hidden = true;
     resume();
     updateStats();
@@ -162,6 +177,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       saveNow();
       window.clearInterval(tick);
       document.removeEventListener('visibilitychange', onVisibility);
+      offTheme();
+      offLayout();
       window.removeEventListener('pagehide', saveNow);
       view?.destroy();
     },

@@ -18,12 +18,20 @@ export interface PuzzleRecord {
   completedAt?: number;
 }
 
+/** One app setting (theme, and later sound, vibration…). */
+export interface SettingRecord {
+  key: string;
+  value: unknown;
+}
+
 class RecolleDB extends Dexie {
   puzzles!: Table<PuzzleRecord, string>;
+  settings!: Table<SettingRecord, string>;
 
   constructor() {
     super('recolle');
     this.version(1).stores({ puzzles: 'id, updatedAt' });
+    this.version(2).stores({ settings: 'key' });
   }
 }
 
@@ -36,6 +44,13 @@ export function listPuzzles(): Promise<PuzzleRecord[]> {
 export const getPuzzle = (id: string) => db.puzzles.get(id);
 export const savePuzzle = (rec: PuzzleRecord) => db.puzzles.put(rec);
 export const deletePuzzle = (id: string) => db.puzzles.delete(id);
+
+export async function getSetting<T>(key: string, fallback: T): Promise<T> {
+  const rec = await db.settings.get(key);
+  return rec === undefined ? fallback : (rec.value as T);
+}
+
+export const setSetting = (key: string, value: unknown) => db.settings.put({ key, value });
 
 /** Asks the browser not to evict our data when storage runs low. */
 export async function requestPersistence(): Promise<void> {
