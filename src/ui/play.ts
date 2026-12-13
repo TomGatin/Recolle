@@ -10,6 +10,7 @@ import { onLayoutChange } from './layout';
 import { keepScreenOn } from './wakelock';
 import { creditLine } from './credit';
 import { currentBudget } from '../game/budget';
+import { colourName, palette, pieceColours, samplePixels, type Rgb } from '../image/analyze';
 
 export interface PlayActions {
   onBack(): void;
@@ -34,6 +35,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
             <span class="tray-count"></span>
             <button class="tray-all">${ICONS.box}Tout ranger</button>
           </div>
+          <div class="colours" role="group" aria-label="Trier La boîte par couleur" hidden></div>
           <div class="tray-slot" aria-label="La boîte : glisse une pièce vers la table pour la sortir"></div>
           <label class="ghost-row" hidden>Opacité du modèle <input class="ghost-alpha" type="range" min="10" max="100" /></label>
           <div class="tools">
@@ -164,6 +166,28 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     actions.onReload(rec.id);
   });
 
+  /** Colour buttons above La boîte: one touch shows only the pieces of that colour. */
+  const showColours = (groups: ColourGroup[]) => {
+    if (groups.length < 2) return;
+    const box = $(el, '.colours');
+    box.hidden = false;
+    let current: number | undefined;
+    groups.forEach((g, i) => {
+      const b = document.createElement('button');
+      b.className = 'swatch';
+      b.style.setProperty('--swatch', `rgb(${g.rgb.join(' ')})`);
+      b.setAttribute('aria-label', `Pièces surtout ${g.name}`);
+      b.title = `Pièces surtout ${g.name}`;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => {
+        current = current === i ? undefined : i;
+        box.querySelectorAll('.swatch').forEach((x, k) => x.setAttribute('aria-pressed', String(k === current)));
+        view?.setOnlyPieces(current === undefined ? null : g.ids);
+      });
+      box.append(b);
+    });
+  };
+
   (async () => {
     rec = await getPuzzle(id);
     if (!rec || destroyed) return;
@@ -195,6 +219,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       board.scatter(rng, aspect);
       if (rec.params.rotation) board.scatterRotations(rng);
     }
+    // Shown before La boîte is laid out, so its size already counts them.
+    showColours(colourGroups(def, bitmap));
     const label = $(el, '.loading span');
     const trayCount = $(el, '.tray-count');
     const v = await GameView.create({
@@ -266,4 +292,30 @@ export function playScreen(id: string, actions: PlayActions): Screen {
 async function markDailyDone(date: string) {
   const done = await getSetting<string[]>('dailyDone', []);
   if (!done.includes(date)) await setSetting('dailyDone', [...done, date].slice(-400));
+}
+
+interface ColourGroup {
+  name: string;
+  rgb: Rgb;
+  ids: Set<number>;
+}
+
+/** Pieces grouped by their main colour; colours with the same name go together. */
+function colourGroups(def: ReturnType<typeof generatePuzzle>, bitmap: ImageBitmap): ColourGroup[] {
+  try {
+    const px = samplePixels(bitmap);
+    const colours = palette(px, 7);
+    const of = pieceColours(def, px, colours);
+    const byName = new Map<string, ColourGroup>();
+    const groupOf = colours.map((rgb) => {
+      const name = colourName(rgb);
+      if (!byName.has(name)) byName.set(name, { name, rgb, ids: new Set() });
+      return byName.get(name)!;
+    });
+    of.forEach((c, id) => groupOf[c].ids.add(id));
+    return [...byName.values()].filter((g) => g.ids.size > 0);
+  } catch {
+    // No OffscreenCanvas: the game works without the colour filter.
+    return [];
+  }
 }

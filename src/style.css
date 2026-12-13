@@ -717,10 +717,10 @@ button.new-btn {
 }
 /* Labels beside their choices, so every setting fits without scrolling. */
 [data-layout='tablet-landscape'] .opts {
-  width: 500px;
+  width: 580px;
   overflow-y: auto;
   justify-content: safe center;
-  gap: 14px;
+  gap: 10px;
 }
 [data-layout='tablet-landscape'] .opts .row {
   align-items: flex-start;
@@ -1342,7 +1342,8 @@ button.new-btn {
 }
 
 .rot-hint,
-.mode-hint {
+.mode-hint,
+.advice {
   margin: -4px 0 0;
   font-size: 0.85rem;
   opacity: 0.8;
@@ -1450,4 +1451,38 @@ button.new-btn {
 }
 [data-layout='tablet-landscape'] .opts .row:has(.zoom) .lbl {
   padding-top: 0;
+}
+
+.advice .stars {
+  color: var(--text);
+  letter-spacing: 1px;
+}
+[data-layout='tablet-landscape'] .advice {
+  margin-left: 90px;
+}
+
+/* Colour filter of La boîte. */
+.colours {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.swatch {
+  width: var(--touch);
+  height: var(--touch);
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--panel-bg);
+  background: var(--swatch);
+  box-shadow: 0 0 0 2px var(--line);
+}
+.swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 3px var(--text);
+}
+/* On a phone the colours stay on one line, so La boîte keeps its height. */
+[data-layout='phone'] .colours {
+  flex-wrap: nowrap;
+  gap: 4px;
 }

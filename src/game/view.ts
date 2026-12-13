@@ -99,6 +99,7 @@ export class GameView {
   private trayHorizontal = true;
   private trayShown: number[] = [];
   private edgesOnly = false;
+  private onlyPieces: ReadonlySet<number> | null = null;
 
   private drags = new Map<number, Drag>();
   private trayPresses = new Map<number, TrayPress>();
@@ -261,6 +262,13 @@ export class GameView {
     this.layoutTray();
   }
 
+  /** Colour filter: La boîte only shows these pieces (all of them with null). */
+  setOnlyPieces(ids: ReadonlySet<number> | null): void {
+    this.onlyPieces = ids;
+    this.trayScroll = 0;
+    this.layoutTray();
+  }
+
   /** "Tout ranger": every loose piece on the table goes in La boîte. */
   storeAll(): void {
     const moved = this.board.storeAll(createRng(Date.now() >>> 0));
@@ -368,7 +376,9 @@ export class GameView {
 
   private layoutTray() {
     const def = this.board.def;
-    this.trayShown = this.board.tray.filter((id) => !this.edgesOnly || isEdgePiece(def.pieces[id], def));
+    this.trayShown = this.board.tray.filter(
+      (id) => (!this.edgesOnly || isEdgePiece(def.pieces[id], def)) && (!this.onlyPieces || this.onlyPieces.has(id)),
+    );
     const shown = new Set(this.trayShown);
     // Sized on the biggest piece, so free shapes fit their cell too.
     const fit = (this.trayCell * 0.94) / (this.largestPiece() + 2 * this.pad);
