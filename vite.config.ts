@@ -28,7 +28,9 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2}'],
+        // French only needs the Latin subsets; skip the others to keep the install small.
+        globIgnores: ['**/*-vietnamese-*.woff2', '**/*-italic.woff2'],
       },
     }),
   ],

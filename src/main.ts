@@ -1,3 +1,4 @@
+import './theme/fonts';
 import './style.css';
 import { requestPersistence } from './storage/db';
 import { createScreen } from './ui/create';
