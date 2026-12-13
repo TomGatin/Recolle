@@ -10,8 +10,9 @@ for (const style of ['Formes libres', "Nid d'abeille"]) {
       const move = (await nextMove(page))!;
       await drag(page, move.from, move.to);
     }
-    const progress = await page.evaluate(() => (window as any).recolle.board.progress());
-    expect(progress).toBeGreaterThan(0);
+    // Each piece dropped on its spot is locked there.
+    const placed = await page.evaluate(() => (window as any).recolle.board.state.locked.filter(Boolean).length);
+    expect(placed).toBeGreaterThanOrEqual(3);
   });
 }
 
