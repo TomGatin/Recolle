@@ -17,3 +17,6 @@ Thumbs.db
 # Playwright
 test-results/
 playwright-report/
+
+# Built by the deploy workflow (npm run catalog)
+public/catalog.json
