@@ -49,7 +49,7 @@ Add `?debug` to the URL to expose `window.recolle` (board, view and `setTheme`) 
 ## Workflow
 
 - Each step of the roadmap is done on its own branch and merged through a pull request.
-- CI (`.github/workflows/deploy.yml`) runs the unit and end-to-end tests on every pull request.
+- CI (`.github/workflows/deploy.yml`) runs the unit tests and the end-to-end tests on the landscape tablet screen on every pull request; run `npm run e2e` locally for all three screens. A merge into `main` skips the end-to-end tests (already passed on the pull request) and deploys.
 - Only a merge into `main` deploys to GitHub Pages: https://tomgatin.github.io/Recolle/
 - Commits follow Conventional Commits, one per feature, in English.
 
