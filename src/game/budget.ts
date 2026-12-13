@@ -1,0 +1,48 @@
+/** What the game needs to know about the device to size its textures. */
+export interface DeviceInfo {
+  /** Screen size in CSS pixels. */
+  width: number;
+  height: number;
+  devicePixelRatio: number;
+  /** `navigator.deviceMemory` (GB), when the browser gives it. */
+  memoryGb?: number;
+}
+
+export interface Budget {
+  /** Texture pixels allowed for all the pieces together. */
+  texturePixels: number;
+  /** Largest useful size of one piece's texture, in pixels. */
+  pieceMaxPx: number;
+  /** Most pieces offered when creating a puzzle. */
+  maxPieces: number;
+}
+
+const MB = 1_000_000;
+
+/**
+ * Sizes the textures from the screen: a tablet has more pixels to fill
+ * than a phone, so it gets sharper pieces, and up to 2000 of them. Devices
+ * that report little memory get less.
+ */
+export function deviceBudget(d: DeviceInfo): Budget {
+  const dpr = Math.min(Math.max(d.devicePixelRatio || 1, 1), 3);
+  const screenPx = d.width * d.height * dpr * dpr;
+  const low = d.memoryGb !== undefined && d.memoryGb <= 2;
+  const tablet = Math.min(d.width, d.height) >= 600;
+  let texturePixels = Math.min(Math.max(screenPx * 6, 12 * MB), 32 * MB);
+  if (low) texturePixels = Math.min(texturePixels, 12 * MB);
+  // Zoomed in to the full, a piece covers about 70 % of the short side.
+  const pieceMaxPx = Math.round(Math.min(Math.max(0.7 * Math.min(d.width, d.height) * dpr, 256), 1024));
+  let maxPieces = tablet ? 2000 : 1000;
+  if (low) maxPieces /= 2;
+  return { texturePixels, pieceMaxPx, maxPieces };
+}
+
+export function currentBudget(): Budget {
+  return deviceBudget({
+    width: screen.width || innerWidth,
+    height: screen.height || innerHeight,
+    devicePixelRatio: devicePixelRatio,
+    memoryGb: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+  });
+}

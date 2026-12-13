@@ -1,48 +1,73 @@
 import { tracePath } from '../generator/geometry';
 import type { PieceDef, PuzzleDef } from '../generator/puzzle';
+import { packShelves, type AtlasLayout, type Size } from './atlas';
+import type { Budget } from './budget';
 
-/** Texture pixel budget for all pieces (~80 MB of video memory). */
-const TEXTURE_PIXEL_BUDGET = 20_000_000;
-/** Largest useful on-screen piece size, in texture pixels. */
-const MAX_PIECE_TEXTURE = 512;
+/** Side of an atlas page: every GPU the app targets handles 4096. */
+export const ATLAS_PAGE = 4096;
 
-export interface PieceImage {
-  canvas: HTMLCanvasElement;
-  /** Margin (in image pixels) around the piece's box, for the bevel. */
-  pad: number;
+/** A 2D context from a page canvas or from an OffscreenCanvas in a worker. */
+type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+export interface PieceAtlas {
   /** Texture pixels per image pixel. */
   scale: number;
+  /** Margin (in image pixels) around each piece's box, for the bevel. */
+  pad: number;
+  /** Texture size of each piece, in pixels. */
+  sizes: Size[];
+  layout: AtlasLayout;
 }
 
-export function pieceTextureScale(def: PuzzleDef): { scale: number; pad: number } {
+/** Chooses the texture scale from the device's budget and packs the pieces in pages. */
+export function planAtlas(def: PuzzleDef, budget: Pick<Budget, 'texturePixels' | 'pieceMaxPx'>): PieceAtlas {
   const pad = 0.03 * Math.min(def.pieceWidth, def.pieceHeight);
   let area = 0;
   for (const p of def.pieces) area += (p.bounds.w + 2 * pad) * (p.bounds.h + 2 * pad);
   const scale = Math.min(
     1,
-    Math.sqrt(TEXTURE_PIXEL_BUDGET / area),
-    MAX_PIECE_TEXTURE / Math.max(def.pieceWidth, def.pieceHeight),
+    Math.sqrt(budget.texturePixels / area),
+    budget.pieceMaxPx / Math.max(def.pieceWidth, def.pieceHeight),
   );
-  return { scale, pad };
+  const sizes = def.pieces.map((p) => ({
+    w: Math.max(1, Math.ceil((p.bounds.w + 2 * pad) * scale)),
+    h: Math.max(1, Math.ceil((p.bounds.h + 2 * pad) * scale)),
+  }));
+  return { scale, pad, sizes, layout: packShelves(sizes, ATLAS_PAGE) };
 }
 
 /**
- * Draws a piece: clipped image, bevel and thin outline. The shadow is not
- * baked in: the game view draws it from the same texture, so the theme can
- * change it at any time.
+ * Draws every piece of one atlas page: clipped image, bevel and thin
+ * outline. Shadows are not baked in: the game view draws them from the
+ * same textures, so the theme can change them at any time. Runs in the
+ * cutting worker, or on the page when workers cannot draw.
  */
-export function renderPiece(
-  piece: PieceDef,
+export function drawAtlasPage(
+  ctx: Ctx2D,
+  page: number,
   def: PuzzleDef,
   image: CanvasImageSource,
-  scale: number,
-  pad: number,
-): PieceImage {
+  atlas: PieceAtlas,
+  onPiece?: () => void,
+) {
+  const { placements } = atlas.layout;
+  for (const p of def.pieces) {
+    const at = placements[p.id];
+    if (at.page !== page) continue;
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    // Keep each piece inside its own cell.
+    ctx.beginPath();
+    ctx.rect(0, 0, atlas.sizes[p.id].w, atlas.sizes[p.id].h);
+    ctx.clip();
+    drawPiece(ctx, p, def, image, atlas.scale, atlas.pad);
+    ctx.restore();
+    onPiece?.();
+  }
+}
+
+function drawPiece(ctx: Ctx2D, piece: PieceDef, def: PuzzleDef, image: CanvasImageSource, scale: number, pad: number) {
   const { bounds, outline } = piece;
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.ceil((bounds.w + 2 * pad) * scale));
-  canvas.height = Math.max(1, Math.ceil((bounds.h + 2 * pad) * scale));
-  const ctx = canvas.getContext('2d')!;
   const ox = pad - bounds.x;
   const oy = pad - bounds.y;
   const size = Math.min(def.pieceWidth, def.pieceHeight);
@@ -74,6 +99,4 @@ export function renderPiece(
   ctx.lineWidth = Math.max(1 / scale, size * 0.006);
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.stroke(path);
-
-  return { canvas, pad, scale };
 }

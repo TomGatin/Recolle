@@ -8,6 +8,7 @@ import { currentTheme, onThemeChange, setTheme } from '../theme';
 import { ICONS } from './icons';
 import { onLayoutChange } from './layout';
 import { keepScreenOn } from './wakelock';
+import { currentBudget } from '../game/budget';
 
 export interface PlayActions {
   onBack(): void;
@@ -56,6 +57,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     </div>`);
 
   let rec: PuzzleRecord | undefined;
+  let stopFps = () => {};
   let board: Board | undefined;
   let view: GameView | undefined;
   let destroyed = false;
@@ -177,6 +179,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       image: bitmap,
       look: currentTheme().game,
       rotation: !!rec.params.rotation,
+      budget: currentBudget(),
       callbacks: {
         onChange: () => {
           updateStats();
@@ -200,7 +203,15 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     }
     view = v;
     // Test hook: opening the app with ?debug exposes the board and the view.
-    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { recolle: { board, view: v, setTheme } });
+    if (new URLSearchParams(location.search).has('debug')) {
+      Object.assign(window, { recolle: { board, view: v, setTheme } });
+      // Frame counter: renders per second while something moves.
+      const fps = document.createElement('output');
+      fps.className = 'fps';
+      el.append(fps);
+      const t = window.setInterval(() => (fps.textContent = `${v.fps()} img/s`), 500);
+      stopFps = () => window.clearInterval(t);
+    }
     $(el, '.loading').hidden = true;
     resume();
     updateStats();
@@ -218,6 +229,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       offTheme();
       offLayout();
       releaseScreen();
+      stopFps();
       window.removeEventListener('pagehide', saveNow);
       view?.destroy();
     },
