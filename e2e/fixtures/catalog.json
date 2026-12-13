@@ -1,0 +1,16 @@
+{
+  "generatedAt": "2026-12-13T00:00:00Z",
+  "themes": {
+    "animaux": [
+      { "id": "w:1", "src": "https://upload.wikimedia.org/test/fox.jpg", "thumb": "https://upload.wikimedia.org/test/fox-500.jpg", "width": 1200, "height": 900,
+        "credit": { "author": "Ana Test", "authorUrl": "https://commons.wikimedia.org/wiki/User:Ana", "source": "Wikimedia Commons", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Fox.jpg", "license": "CC BY-SA 4.0", "title": "Red fox, in the snow" } },
+      { "id": "w:2", "src": "https://upload.wikimedia.org/test/owl.jpg", "thumb": "https://upload.wikimedia.org/test/owl-500.jpg", "width": 1200, "height": 900,
+        "credit": { "author": "Ben Test", "source": "Wikimedia Commons", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Owl.jpg", "license": "CC0" } }
+    ],
+    "tableaux": [
+      { "id": "w:3", "src": "https://upload.wikimedia.org/test/paint.jpg", "thumb": "https://upload.wikimedia.org/test/paint-500.jpg", "width": 1200, "height": 900,
+        "credit": { "author": "Claude Monet", "source": "Wikimedia Commons", "sourceUrl": "https://commons.wikimedia.org/wiki/File:Paint.jpg", "license": "Public domain", "title": "Water lilies" } }
+    ]
+  },
+  "daily": []
+}
