@@ -168,6 +168,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     rec = await getPuzzle(id);
     if (!rec || destroyed) return;
     $(el, '.title').textContent = rec.title;
+    // Mystery: no model to look at, the picture is the surprise.
+    if (rec.params.mode === 'mystery') ghostBtn.hidden = true;
     if (rec.credit) {
       const credit = rec.credit;
       const info = $(el, '.info');

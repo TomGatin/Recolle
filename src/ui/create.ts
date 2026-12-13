@@ -1,4 +1,4 @@
-import { type CutStyle, gridFor } from '../generator/puzzle';
+import { type CutStyle, type GameMode, gridFor, pieceTotal } from '../generator/puzzle';
 import { randomSeed } from '../generator/rng';
 import { type CropRect, loadImage, prepareImage } from '../image/process';
 import { savePuzzle } from '../storage/db';
@@ -20,7 +20,23 @@ const COUNTS = [12, 24, 48, 100, 150, 300, 500, 1000, 2000].filter((n) => n <= c
 const STYLES: Array<{ label: string; value: CutStyle }> = [
   { label: 'Classique', value: 'classic' },
   { label: 'Carrés', value: 'tiles' },
+  { label: 'Formes libres', value: 'free' },
+  { label: "Nid d'abeille", value: 'hex' },
 ];
+const MODES: Array<{ label: string; value: GameMode; hint: string }> = [
+  { label: 'Puzzle', value: 'jigsaw', hint: 'Les pièces sont mélangées sur la table : assemble-les.' },
+  { label: 'Mystère', value: 'mystery', hint: "Un puzzle sans modèle : l'image reste cachée sur l'accueil jusqu'au bout." },
+  { label: 'Taquin', value: 'sliding', hint: "Fais glisser les pièces dans la case vide pour remettre l'image en ordre." },
+  { label: 'Échange', value: 'swap', hint: "Touche deux pièces pour les échanger, jusqu'à remettre l'image en ordre." },
+];
+/** A taquin gets hard fast: three sizes only. */
+const SLIDING_SIZES = [
+  { label: 'Facile', value: 9 },
+  { label: 'Moyen', value: 16 },
+  { label: 'Difficile', value: 25 },
+];
+const SWAP_COUNTS = [12, 24, 48, 100];
+const isTiles = (m: GameMode) => m === 'sliding' || m === 'swap';
 
 export interface CreateActions {
   onBack(): void;
@@ -58,11 +74,13 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
       <div class="create-body">
       <div class="crop-area"><canvas></canvas><p class="hint">Glisse la photo pour la cadrer, écarte deux doigts pour zoomer</p></div>
       <section class="opts">
+        <div class="row"><span class="lbl">Jeu</span><div class="chips modes"></div></div>
+        <p class="mode-hint"></p>
         <div class="row"><span class="lbl">Cadre</span><div class="chips ratios"></div></div>
         <div class="row"><span class="lbl">Zoom</span><input class="zoom" type="range" min="30" max="100" value="100" /></div>
         <div class="row"><span class="lbl">Pièces</span><div class="chips counts"></div></div>
-        <div class="row"><span class="lbl">Découpe</span><div class="chips styles"></div></div>
-        <div class="row"><span class="lbl">Pièces tournées</span><div class="chips rot"></div></div>
+        <div class="row cut-row"><span class="lbl">Découpe</span><div class="chips styles"></div></div>
+        <div class="row rot-row"><span class="lbl">Pièces tournées</span><div class="chips rot"></div></div>
         <p class="rot-hint">Si oui, touche une pièce pour la tourner.</p>
         <button class="primary go" disabled>Chargement de la photo…</button>
       </section>
@@ -78,6 +96,7 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
   let count = 48;
   let style: CutStyle = 'classic';
   let rotation = false;
+  let mode: GameMode = 'jigsaw';
   let cx = 0,
     cy = 0;
   // Scale and offset of the photo as drawn in the canvas.
@@ -154,12 +173,34 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
     ctx.strokeRect(rx, ry, rw, rh);
 
     go.disabled = false;
-    go.textContent = `Créer le puzzle de ${cols * rows} pièces`;
+    if (mode === 'sliding') go.textContent = `Créer le taquin de ${cols} × ${rows} cases`;
+    else {
+      const total = pieceTotal({ width: c.w, height: c.h, cols, rows, style: isTiles(mode) ? 'tiles' : style });
+      go.textContent = `Créer le puzzle de ${total} pièces`;
+    }
   };
 
   chips($(el, '.ratios'), RATIOS, null, (v) => ((ratio = v), draw()));
-  chips($(el, '.counts'), COUNTS.map((n) => ({ label: String(n), value: n })), count, (v) => ((count = v), draw()));
-  chips($(el, '.styles'), STYLES, style, (v) => (style = v));
+  const countChips = () => {
+    const box = $(el, '.counts');
+    box.replaceChildren();
+    const items =
+      mode === 'sliding'
+        ? SLIDING_SIZES
+        : (mode === 'swap' ? SWAP_COUNTS : COUNTS).map((n) => ({ label: String(n), value: n }));
+    if (!items.some((it) => it.value === count)) count = items[Math.min(1, items.length - 1)].value;
+    chips(box, items, count, (v) => ((count = v), draw()));
+  };
+  const setMode = (m: GameMode) => {
+    mode = m;
+    $(el, '.mode-hint').textContent = MODES.find((x) => x.value === m)!.hint;
+    for (const sel of ['.cut-row', '.rot-row', '.rot-hint']) $(el, sel).hidden = isTiles(m);
+    countChips();
+    draw();
+  };
+  chips($(el, '.modes'), MODES, mode, setMode);
+  setMode(mode);
+  chips($(el, '.styles'), STYLES, style, (v) => ((style = v), draw()));
   chips(
     $(el, '.rot'),
     [
@@ -250,7 +291,17 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
         updatedAt: now,
         image: prepared.image,
         thumb: prepared.thumb,
-        params: { width: prepared.width, height: prepared.height, cols, rows, seed: randomSeed(), style, rotation },
+        params: {
+          width: prepared.width,
+          height: prepared.height,
+          cols,
+          rows,
+          seed: randomSeed(),
+          // Taquin and swap are played with square tiles, never turned.
+          style: isTiles(mode) ? 'tiles' : style,
+          rotation: isTiles(mode) ? false : rotation,
+          mode,
+        },
         elapsedMs: 0,
         progress: 0,
       });

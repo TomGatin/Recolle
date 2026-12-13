@@ -1,5 +1,5 @@
 import { svgPath } from '../generator/geometry';
-import { cutLines, generatePuzzle } from '../generator/puzzle';
+import { cutLines, generatePuzzle, pieceTotal } from '../generator/puzzle';
 import type { PuzzleRecord } from '../storage/db';
 import type { ThemeId } from '../theme';
 import { $, formatDuration, html } from './dom';
@@ -17,7 +17,7 @@ export interface CardActions {
   onDelete(rec: PuzzleRecord): void;
 }
 
-const pieceCount = (rec: PuzzleRecord) => rec.params.cols * rec.params.rows;
+const pieceCount = (rec: PuzzleRecord) => pieceTotal(rec.params);
 
 function status(rec: PuzzleRecord): string {
   return rec.completedAt ? `Fini en ${formatDuration(rec.elapsedMs)}` : `Assemblé à ${Math.round(rec.progress * 100)}\u00a0%`;
@@ -34,6 +34,8 @@ function fill(li: HTMLElement, { rec, thumb }: CardData, actions: CardActions): 
   li.querySelectorAll<HTMLImageElement>('img.thumb').forEach((img) => (img.src = thumb));
   li.querySelectorAll<HTMLElement>('.tile-photo').forEach((e) => (e.style.backgroundImage = `url("${thumb}")`));
   $(li, '.title').textContent = rec.title;
+  li.classList.toggle('mystery', rec.params.mode === 'mystery');
+  li.classList.toggle('done', !!rec.completedAt);
   $(li, '.meta').textContent = status(rec);
   li.querySelectorAll<HTMLElement>('.count').forEach((e) => (e.textContent = String(pieceCount(rec))));
   const bar = li.querySelector<HTMLElement>('.bar i');

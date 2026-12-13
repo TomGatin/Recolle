@@ -715,15 +715,22 @@ button.new-btn {
 [data-layout='tablet-landscape'] .create-body {
   flex-direction: row;
 }
+/* Labels beside their choices, so every setting fits without scrolling. */
 [data-layout='tablet-landscape'] .opts {
-  width: 440px;
+  width: 500px;
   overflow-y: auto;
-  justify-content: center;
-  gap: 18px;
+  justify-content: safe center;
+  gap: 14px;
 }
 [data-layout='tablet-landscape'] .opts .row {
-  flex-direction: column;
-  align-items: stretch;
+  align-items: flex-start;
+}
+[data-layout='tablet-landscape'] .opts .lbl {
+  padding-top: 12px;
+}
+[data-layout='tablet-landscape'] .mode-hint,
+[data-layout='tablet-landscape'] .rot-hint {
+  margin-left: 90px;
 }
 [data-layout='tablet-landscape'] .opts .chips {
   flex-wrap: wrap;
@@ -1334,8 +1341,113 @@ button.new-btn {
   pointer-events: none;
 }
 
-.rot-hint {
+.rot-hint,
+.mode-hint {
   margin: -4px 0 0;
   font-size: 0.85rem;
   opacity: 0.8;
+}
+
+/* ---------------------------------------------------------------- taquin and swap */
+
+.screen-host {
+  display: contents;
+}
+.tiles-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tiles-board {
+  position: relative;
+  border-radius: 6px;
+  background: #0003;
+  box-shadow: 0 0 0 4px #0002;
+}
+.tile {
+  position: absolute;
+  width: calc(100% / var(--cols));
+  height: calc(100% / var(--rows));
+  padding: 0;
+  border: 0;
+  background-color: var(--surface);
+  background-size: calc(var(--cols) * 100%) calc(var(--rows) * 100%);
+  /* A thin gap shows the tiles apart until the picture is whole. */
+  box-shadow: inset 0 0 0 1px #0006;
+  transition:
+    left 0.18s ease-out,
+    top 0.18s ease-out,
+    box-shadow 0.3s;
+  touch-action: manipulation;
+}
+.tile.blank {
+  visibility: hidden;
+}
+.tile.home {
+  cursor: default;
+}
+.tile[aria-pressed='true'] {
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 4px var(--accent),
+    0 6px 18px #0008;
+}
+.tiles-board.solved .tile {
+  box-shadow: none;
+}
+.tiles-board.solved .tile.blank {
+  visibility: visible;
+  animation: pop 0.35s ease-out;
+}
+.tiles-panel {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 14px;
+}
+.tiles-model {
+  grid-row: span 2;
+  height: 84px;
+  max-width: 130px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+.tiles-help,
+.tiles-moves {
+  margin: 0;
+}
+.tiles-help {
+  font-size: 0.95rem;
+}
+.tiles-moves {
+  font-weight: 700;
+}
+[data-layout='tablet-landscape'] .tiles-panel {
+  grid-template-columns: 1fr;
+  align-content: start;
+  row-gap: 14px;
+}
+[data-layout='tablet-landscape'] .tiles-model {
+  grid-row: auto;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  max-height: 40vh;
+}
+
+/* Mystery puzzles keep their picture hidden until they are finished. */
+.card.mystery:not(.done) img.thumb,
+.card.mystery:not(.done) .tile-photo {
+  filter: blur(14px) saturate(0.7);
+}
+
+/* The four games always show in full, never hidden behind a sideways scroll. */
+.chips.modes {
+  flex-wrap: wrap;
+}
+[data-layout='tablet-landscape'] .opts .row:has(.zoom) {
+  align-items: center;
+}
+[data-layout='tablet-landscape'] .opts .row:has(.zoom) .lbl {
+  padding-top: 0;
 }
