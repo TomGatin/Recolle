@@ -3,6 +3,7 @@ import { randomSeed } from '../generator/rng';
 import { type CropRect, loadImage, prepareImage } from '../image/process';
 import { savePuzzle } from '../storage/db';
 import { $, html, type Screen } from './dom';
+import { currentBudget } from '../game/budget';
 import { ICONS } from './icons';
 
 const RATIOS: Array<{ label: string; value: number | null }> = [
@@ -13,7 +14,8 @@ const RATIOS: Array<{ label: string; value: number | null }> = [
   { label: '16:9', value: 16 / 9 },
   { label: '9:16', value: 9 / 16 },
 ];
-const COUNTS = [12, 24, 48, 100, 150, 300, 500, 1000];
+/** Piece counts offered; the biggest ones only where the device can take them. */
+const COUNTS = [12, 24, 48, 100, 150, 300, 500, 1000, 2000].filter((n) => n <= currentBudget().maxPieces);
 const STYLES: Array<{ label: string; value: CutStyle }> = [
   { label: 'Classique', value: 'classic' },
   { label: 'Carrés', value: 'tiles' },
