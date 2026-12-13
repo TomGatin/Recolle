@@ -69,6 +69,8 @@ async function drag(page: Page, { from, to }: Move) {
 const progress = (page: Page) => page.evaluate(() => (window as any).recolle.board.progress() as number);
 
 test('a puzzle is created from a photo, solved by dragging, and saved', async ({ page }) => {
+  // About 30 real drags with redraws: slow where WebGL runs in software (CI).
+  test.setTimeout(120_000);
   await createPuzzle(page);
 
   // Solve half of it, then leave: the game must come back as it was.
