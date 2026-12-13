@@ -36,6 +36,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
         <div class="win-card">
           <h2 class="display">Bravo !</h2>
           <p class="win-text"></p>
+          <div class="win-stats" aria-hidden="true">
+            <span><b class="display win-count"></b>pièces</span>
+            <span><b class="display win-time"></b>de jeu</span>
+          </div>
           <button class="primary replay">Rejouer, avec une nouvelle découpe</button>
           <button class="secondary home">Accueil</button>
         </div>
@@ -98,6 +102,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   const showWin = () => {
     if (!rec || !board) return;
     $(el, '.win-text').textContent = `${board.pieceCount} pièces assemblées en ${formatDuration(rec.elapsedMs)}.`;
+    $(el, '.win-count').textContent = String(board.pieceCount);
+    $(el, '.win-time').textContent = formatDuration(rec.elapsedMs);
     $(el, '.win').hidden = false;
   };
 

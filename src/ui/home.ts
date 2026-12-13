@@ -1,7 +1,10 @@
-import { deletePuzzle, listPuzzles } from '../storage/db';
+import { deletePuzzle, listPuzzles, type PuzzleRecord } from '../storage/db';
+import { currentTheme, onThemeChange } from '../theme';
+import { sectionCards, type CardData } from './cards';
 import { installBanner } from '../install/banner';
 import { $, html, type Screen } from './dom';
 import { ICONS } from './icons';
+import { onLayoutChange } from './layout';
 
 export interface HomeActions {
   onNew(file: File): void;
@@ -44,48 +47,52 @@ export function homeScreen(actions: HomeActions): Screen {
     if (file) actions.onNew(file);
   });
 
-  const urls: string[] = [];
   const running = $(el, '.running');
   const done = $(el, '.done');
-  const render = async () => {
-    const puzzles = await listPuzzles();
-    $(el, '.empty').hidden = puzzles.length > 0;
-    running.replaceChildren();
-    done.replaceChildren();
-    for (const p of puzzles) {
-      const url = URL.createObjectURL(p.thumb);
-      urls.push(url);
-      const li = html(`
-        <li class="card">
-          <button class="open"><img alt="" /><span class="title"></span><span class="meta"></span></button>
-          <button class="icon del" aria-label="Supprimer">${ICONS.trash}</button>
-        </li>`);
-      $<HTMLImageElement>(li, 'img').src = url;
-      $(li, '.title').textContent = p.title;
-      $(li, '.del').setAttribute('aria-label', `Supprimer « ${p.title} »`);
-      const n = p.params.cols * p.params.rows;
-      $(li, '.meta').textContent = p.completedAt
-        ? `${n} pièces, terminé`
-        : `${n} pièces, ${Math.round(p.progress * 100)} %`;
-      $(li, '.open').addEventListener('click', () => actions.onOpen(p.id));
-      $(li, '.del').addEventListener('click', async () => {
-        if (confirm(`Supprimer « ${p.title} » ?`)) {
-          await deletePuzzle(p.id);
-          render();
-        }
-      });
-      (p.completedAt ? done : running).appendChild(li);
-    }
-    $(el, '.running-title').hidden = running.childElementCount === 0;
-    $(el, '.done-title').hidden = done.childElementCount === 0;
+  let items: CardData[] = [];
+  const cardActions = {
+    onOpen: actions.onOpen,
+    onDelete: async (rec: PuzzleRecord) => {
+      if (confirm(`Supprimer « ${rec.title} » ?`)) {
+        await deletePuzzle(rec.id);
+        load();
+      }
+    },
   };
-  render();
+
+  /** Builds the sections; called again when the theme or the format changes. */
+  const render = () => {
+    const theme = currentTheme().id;
+    const cols = Number(getComputedStyle(document.documentElement).getPropertyValue('--home-cols')) || 2;
+    const fillSection = (list: HTMLElement, data: CardData[], seed: number) => {
+      list.dataset.variant = theme;
+      list.replaceChildren(...sectionCards(theme, data, cols, seed, cardActions));
+      list.hidden = data.length === 0;
+    };
+    fillSection(running, items.filter((d) => !d.rec.completedAt), 21);
+    fillSection(done, items.filter((d) => d.rec.completedAt), 33);
+    $(el, '.empty').hidden = items.length > 0;
+    $(el, '.running-title').hidden = running.hidden;
+    $(el, '.done-title').hidden = done.hidden;
+  };
+
+  const load = async () => {
+    const puzzles = await listPuzzles();
+    items.forEach((d) => URL.revokeObjectURL(d.thumb));
+    items = puzzles.map((rec) => ({ rec, thumb: URL.createObjectURL(rec.thumb) }));
+    render();
+  };
+  load();
+  const offTheme = onThemeChange(render);
+  const offLayout = onLayoutChange(render);
 
   return {
     el,
     destroy: () => {
       banner.destroy();
-      urls.forEach((u) => URL.revokeObjectURL(u));
+      offTheme();
+      offLayout();
+      items.forEach((d) => URL.revokeObjectURL(d.thumb));
     },
   };
 }

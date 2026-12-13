@@ -16,6 +16,12 @@ export interface GameLook {
     frame?: { color: number; margin: number; radius: number };
     fill: number;
     line: { color: number; alpha: number; width: number };
+    /** Every cut of the puzzle drawn on the board, like a printer's die line. */
+    dieline?: { color: number; alpha: number; width: number };
+    /** Printer's crop marks at the board's corners. */
+    cropMarks?: { color: number; length: number; offset: number };
+    /** Each piece's empty slot, like a wooden puzzle tray. */
+    slots?: { stroke: number; width: number };
   };
   /** Shadow under the free pieces: blur 0 gives a hard, toy-like shadow. */
   shadow: { color: number; alpha: number; blur: number; dx: number; dy: number };
@@ -59,7 +65,9 @@ export const THEMES: Record<ThemeId, Theme> = {
       board: {
         frame: { color: 0xffffff, margin: 0.18, radius: 0 },
         fill: 0xf3f4f6,
-        line: { color: 0xd6006f, alpha: 0.6, width: 0.012 },
+        line: { color: 0xd6006f, alpha: 0, width: 0 },
+        dieline: { color: 0xd6006f, alpha: 0.75, width: 0.012 },
+        cropMarks: { color: 0x1a2333, length: 0.14, offset: 0.3 },
       },
       shadow: { color: 0x1a2333, alpha: 0.3, blur: 0.03, dx: 0, dy: 0.025 },
       ghostAlpha: 0.22,
@@ -76,6 +84,7 @@ export const THEMES: Record<ThemeId, Theme> = {
         frame: { color: 0xffc21a, margin: 0.25, radius: 0.3 },
         fill: 0xdce4ff,
         line: { color: 0x0f1d5c, alpha: 0.15, width: 0.02 },
+        slots: { stroke: 0xb4c2f5, width: 0.025 },
       },
       shadow: { color: 0x0f1d5c, alpha: 1, blur: 0, dx: 0, dy: 0.07 },
       ghostAlpha: 0.3,

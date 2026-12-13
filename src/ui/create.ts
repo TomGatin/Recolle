@@ -46,7 +46,8 @@ export function createScreen(file: File, actions: CreateActions): Screen {
         <button class="icon back" aria-label="Retour">${ICONS.back}</button>
         <h1 class="display">Nouveau puzzle</h1>
       </header>
-      <div class="crop-area"><canvas></canvas><p class="hint">Glisse pour cadrer</p></div>
+      <div class="create-body">
+      <div class="crop-area"><canvas></canvas><p class="hint">Glisse la photo pour la cadrer, écarte deux doigts pour zoomer</p></div>
       <section class="opts">
         <div class="row"><span class="lbl">Cadre</span><div class="chips ratios"></div></div>
         <div class="row"><span class="lbl">Zoom</span><input class="zoom" type="range" min="30" max="100" value="100" /></div>
@@ -54,6 +55,7 @@ export function createScreen(file: File, actions: CreateActions): Screen {
         <div class="row"><span class="lbl">Découpe</span><div class="chips styles"></div></div>
         <button class="primary go" disabled>Chargement de la photo…</button>
       </section>
+      </div>
     </div>`);
 
   const canvas = $<HTMLCanvasElement>(el, 'canvas');
@@ -135,12 +137,12 @@ export function createScreen(file: File, actions: CreateActions): Screen {
       ctx.lineTo(rx + rw, ry + (rh * j) / rows);
     }
     ctx.stroke();
-    ctx.strokeStyle = '#ffb347';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = getComputedStyle(el).getPropertyValue('--accent').trim() || '#f5c518';
+    ctx.lineWidth = 3;
     ctx.strokeRect(rx, ry, rw, rh);
 
     go.disabled = false;
-    go.textContent = `Créer le puzzle · ${cols} × ${rows} = ${cols * rows} pièces`;
+    go.textContent = `Créer le puzzle de ${cols * rows} pièces`;
   };
 
   chips($(el, '.ratios'), RATIOS, null, (v) => ((ratio = v), draw()));
@@ -152,21 +154,55 @@ export function createScreen(file: File, actions: CreateActions): Screen {
     draw();
   });
 
-  let dragFrom: { x: number; y: number } | undefined;
+  const setZoom = (z: number) => {
+    zoom = Math.min(1, Math.max(0.3, z));
+    zoomInput.value = String(Math.round(zoom * 100));
+    draw();
+  };
+
+  // One finger moves the frame; two fingers zoom it, like a photo.
+  const pointers = new Map<number, { x: number; y: number }>();
+  let pinch: { d0: number; z0: number } | undefined;
+  const spread = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  };
   canvas.addEventListener('pointerdown', (e) => {
-    dragFrom = { x: e.clientX, y: e.clientY };
-    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Not capturable: the gesture still works.
+    }
+    if (pointers.size === 2) pinch = { d0: spread(), z0: zoom };
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!dragFrom || !img) return;
-    cx += (e.clientX - dragFrom.x) / fs;
-    cy += (e.clientY - dragFrom.y) / fs;
-    dragFrom = { x: e.clientX, y: e.clientY };
-    draw();
+    const last = pointers.get(e.pointerId);
+    if (!last || !img) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && pointers.size >= 2) {
+      // Spreading the fingers zooms in, so the frame gets smaller.
+      setZoom((pinch.z0 * pinch.d0) / spread());
+    } else if (pointers.size === 1) {
+      cx += (e.clientX - last.x) / fs;
+      cy += (e.clientY - last.y) / fs;
+      draw();
+    }
   });
-  const stop = () => (dragFrom = undefined);
+  const stop = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = undefined;
+  };
   canvas.addEventListener('pointerup', stop);
   canvas.addEventListener('pointercancel', stop);
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      setZoom(zoom * Math.exp(e.deltaY * 0.0015));
+    },
+    { passive: false },
+  );
 
   const ro = new ResizeObserver(() => draw());
   ro.observe(area);

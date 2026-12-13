@@ -158,3 +158,20 @@ export function generatePuzzle(params: PuzzleParams): PuzzleDef {
 export function isEdgePiece(p: PieceDef, def: PuzzleDef): boolean {
   return p.row === 0 || p.col === 0 || p.row === def.params.rows - 1 || p.col === def.params.cols - 1;
 }
+
+/**
+ * Every cut once: the top and left edge of each piece, plus the right and
+ * bottom borders. Used to draw the die line of a puzzle.
+ */
+export function cutLines(def: PuzzleDef): Cubic[][] {
+  const { cols, rows } = def.params;
+  const lines: Cubic[][] = [];
+  for (const p of def.pieces) {
+    const k = p.outline.length / 4;
+    const edge = (side: number) => p.outline.slice(side * k, (side + 1) * k);
+    lines.push(edge(0), edge(3));
+    if (p.col === cols - 1) lines.push(edge(1));
+    if (p.row === rows - 1) lines.push(edge(2));
+  }
+  return lines;
+}
