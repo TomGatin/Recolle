@@ -1,0 +1,160 @@
+import { type Cubic, type Pt, type Rect, controlBounds, lineCubic, reverseEdge } from './geometry';
+import { createRng, type Rng } from './rng';
+
+export type CutStyle = 'classic' | 'tiles';
+
+export interface PuzzleParams {
+  /** Image size in pixels. */
+  width: number;
+  height: number;
+  cols: number;
+  rows: number;
+  seed: number;
+  style: CutStyle;
+  /** Tab size, as a fraction of the piece (0.1 by default). */
+  tabSize?: number;
+  /** Shape randomness, as a fraction of the piece (0.04 by default). */
+  jitter?: number;
+}
+
+export interface PieceDef {
+  id: number;
+  row: number;
+  col: number;
+  /** Closed clockwise outline, in image coordinates. */
+  outline: Cubic[];
+  /** Bounding box in image coordinates: its position is the piece's final spot. */
+  bounds: Rect;
+  neighbors: number[];
+}
+
+export interface PuzzleDef {
+  params: PuzzleParams;
+  pieceWidth: number;
+  pieceHeight: number;
+  pieces: PieceDef[];
+}
+
+/** Picks columns and rows for ~n near-square pieces on an image with the given width/height ratio. */
+export function gridFor(n: number, ratio: number): { cols: number; rows: number } {
+  const cols = Math.max(2, Math.round(Math.sqrt(n * ratio)));
+  const rows = Math.max(2, Math.round(n / cols));
+  return { cols, rows };
+}
+
+/**
+ * Generates the edges of one cut line (Draradech's method).
+ * Each edge is three cubics, expressed in (l, w) coordinates: l along the
+ * line, w across it. The tab points to either side at random, and the last
+ * control point of an edge mirrors the first one of the next edge, so the
+ * line stays smooth at the corners.
+ */
+function genLine(
+  count: number,
+  segLen: number,
+  cross: number,
+  wPos: number,
+  rng: Rng,
+  t: number,
+  j: number,
+): Cubic[][] {
+  const uni = (min: number, max: number) => min + rng() * (max - min);
+  let flip = false;
+  let a = 0,
+    b = 0,
+    c = 0,
+    d = 0,
+    e = uni(-j, j);
+  const next = () => {
+    const old = flip;
+    flip = rng() > 0.5;
+    a = flip === old ? -e : e;
+    b = uni(-j, j);
+    c = uni(-j, j);
+    d = uni(-j, j);
+    e = uni(-j, j);
+  };
+  next();
+
+  const edges: Cubic[][] = [];
+  for (let i = 0; i < count; i++) {
+    const s = flip ? -1 : 1;
+    const P = (lv: number, wv: number): Pt => ({ x: segLen * (i + lv), y: wPos + cross * wv * s });
+    const p0 = P(0, 0);
+    const p1 = P(0.2, a);
+    const p2 = P(0.5 + b + d, -t + c);
+    const p3 = P(0.5 - t + b, t + c);
+    const p4 = P(0.5 - 2 * t + b - d, 3 * t + c);
+    const p5 = P(0.5 + 2 * t + b - d, 3 * t + c);
+    const p6 = P(0.5 + t + b, t + c);
+    const p7 = P(0.5 + b + d, -t + c);
+    const p8 = P(0.8, e);
+    const p9 = P(1, 0);
+    edges.push([
+      [p0, p1, p2, p3],
+      [p3, p4, p5, p6],
+      [p6, p7, p8, p9],
+    ]);
+    next();
+  }
+  return edges;
+}
+
+const swapXY = (edge: Cubic[]): Cubic[] =>
+  edge.map((cb) => cb.map((p) => ({ x: p.y, y: p.x })) as Cubic);
+
+export function generatePuzzle(params: PuzzleParams): PuzzleDef {
+  const { width, height, cols, rows, seed, style } = params;
+  const t = params.tabSize ?? 0.1;
+  const j = params.jitter ?? 0.04;
+  const pw = width / cols;
+  const ph = height / rows;
+  const rng = createRng(seed);
+
+  // h[r][c]: inner horizontal edge below row r-1, left to right.
+  // v[c][r]: inner vertical edge left of column c, top to bottom.
+  const h: Cubic[][][] = [];
+  const v: Cubic[][][] = [];
+  for (let r = 1; r < rows; r++) {
+    h[r] =
+      style === 'tiles'
+        ? Array.from({ length: cols }, (_, c) => [lineCubic({ x: c * pw, y: r * ph }, { x: (c + 1) * pw, y: r * ph })])
+        : genLine(cols, pw, ph, r * ph, rng, t, j);
+  }
+  for (let c = 1; c < cols; c++) {
+    v[c] =
+      style === 'tiles'
+        ? Array.from({ length: rows }, (_, r) => [lineCubic({ x: c * pw, y: r * ph }, { x: c * pw, y: (r + 1) * ph })])
+        : genLine(rows, ph, pw, c * pw, rng, t, j).map(swapXY);
+  }
+
+  const pieces: PieceDef[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x0 = c * pw,
+        x1 = (c + 1) * pw,
+        y0 = r * ph,
+        y1 = (r + 1) * ph;
+      const top = r === 0 ? [lineCubic({ x: x0, y: y0 }, { x: x1, y: y0 })] : h[r][c];
+      const right = c === cols - 1 ? [lineCubic({ x: x1, y: y0 }, { x: x1, y: y1 })] : v[c + 1][r];
+      const bottom = r === rows - 1 ? [lineCubic({ x: x1, y: y1 }, { x: x0, y: y1 })] : reverseEdge(h[r + 1][c]);
+      const left = c === 0 ? [lineCubic({ x: x0, y: y1 }, { x: x0, y: y0 })] : reverseEdge(v[c][r]);
+      const outline = [...top, ...right, ...bottom, ...left];
+
+      const id = r * cols + c;
+      const neighbors: number[] = [];
+      if (r > 0) neighbors.push(id - cols);
+      if (c < cols - 1) neighbors.push(id + 1);
+      if (r < rows - 1) neighbors.push(id + cols);
+      if (c > 0) neighbors.push(id - 1);
+
+      pieces.push({ id, row: r, col: c, outline, bounds: controlBounds(outline), neighbors });
+    }
+  }
+  return { params, pieceWidth: pw, pieceHeight: ph, pieces };
+}
+
+/** Whether a piece is on the border (for the "edges" filter). */
+export function isEdgePiece(p: PieceDef, def: PuzzleDef): boolean {
+  return p.row === 0 || p.col === 0 || p.row === def.params.rows - 1 || p.col === def.params.cols - 1;
+}
