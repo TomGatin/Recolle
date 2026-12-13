@@ -4,6 +4,7 @@ import { type CropRect, loadImage, prepareImage } from '../image/process';
 import { savePuzzle } from '../storage/db';
 import { $, html, type Screen } from './dom';
 import { currentBudget } from '../game/budget';
+import type { Credit } from '../library/catalog';
 import { ICONS } from './icons';
 
 const RATIOS: Array<{ label: string; value: number | null }> = [
@@ -26,6 +27,12 @@ export interface CreateActions {
   onCreated(id: string): void;
 }
 
+/** A picture from the library: its title and credit go with the puzzle. */
+export interface PictureOrigin {
+  title?: string;
+  credit: Credit;
+}
+
 function chips<T>(container: HTMLElement, items: Array<{ label: string; value: T }>, initial: T, onPick: (v: T) => void) {
   for (const it of items) {
     const b = document.createElement('button');
@@ -41,7 +48,7 @@ function chips<T>(container: HTMLElement, items: Array<{ label: string; value: T
   }
 }
 
-export function createScreen(file: File, actions: CreateActions): Screen {
+export function createScreen(file: File, actions: CreateActions, origin?: PictureOrigin): Screen {
   const el = html(`
     <div class="screen create">
       <header class="top">
@@ -56,6 +63,7 @@ export function createScreen(file: File, actions: CreateActions): Screen {
         <div class="row"><span class="lbl">Pièces</span><div class="chips counts"></div></div>
         <div class="row"><span class="lbl">Découpe</span><div class="chips styles"></div></div>
         <div class="row"><span class="lbl">Pièces tournées</span><div class="chips rot"></div></div>
+        <p class="rot-hint">Si oui, touche une pièce pour la tourner.</p>
         <button class="primary go" disabled>Chargement de la photo…</button>
       </section>
       </div>
@@ -156,7 +164,7 @@ export function createScreen(file: File, actions: CreateActions): Screen {
     $(el, '.rot'),
     [
       { label: 'Non', value: false },
-      { label: 'Oui, touche une pièce pour la tourner', value: true },
+      { label: 'Oui', value: true },
     ],
     rotation,
     (v) => (rotation = v),
@@ -232,9 +240,12 @@ export function createScreen(file: File, actions: CreateActions): Screen {
       const id = crypto.randomUUID();
       const now = Date.now();
       const name = file.name.replace(/\.[^.]+$/, '');
+      const fromFile = name && !/^(IMG|PXL|DSC|image)[-_\d]*$/i.test(name) ? name : undefined;
       await savePuzzle({
         id,
-        title: name && !/^(IMG|PXL|DSC|image)[-_\d]*$/i.test(name) ? name : `Puzzle du ${new Date(now).toLocaleDateString('fr-FR')}`,
+        title: shortTitle(origin?.title) ?? fromFile ?? `Puzzle du ${new Date(now).toLocaleDateString('fr-FR')}`,
+        source: origin ? 'library' : 'import',
+        credit: origin?.credit,
         createdAt: now,
         updatedAt: now,
         image: prepared.image,
@@ -269,4 +280,11 @@ export function createScreen(file: File, actions: CreateActions): Screen {
       img?.close();
     },
   };
+}
+
+/** Library titles can be long captions: keep the first part. */
+function shortTitle(t?: string): string | undefined {
+  if (!t) return undefined;
+  const first = t.split(/[,.(]/)[0].trim();
+  return (first.length > 40 ? `${first.slice(0, 38)}…` : first) || undefined;
 }

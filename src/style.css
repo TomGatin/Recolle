@@ -317,9 +317,80 @@ button {
   box-shadow: 0 4px 0 var(--accent-edge);
   cursor: pointer;
 }
-[data-layout^='tablet'] .new-btn {
-  align-self: flex-start;
-  min-width: 380px;
+/* Two ways to start a puzzle: side by side on tablets, stacked on phones. */
+.starts {
+  display: grid;
+  gap: var(--gap);
+}
+[data-layout^='tablet'] .starts {
+  grid-template-columns: repeat(2, minmax(0, 380px));
+}
+button.new-btn {
+  border: none;
+  font: inherit;
+  text-align: left;
+}
+.new-btn small {
+  display: block;
+}
+.library-btn {
+  background: var(--surface);
+  color: var(--surface-text);
+  box-shadow: var(--card-shadow);
+}
+.library-btn .badge {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.library-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Puzzle of the day: the first thing on the home screen. */
+.daily {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--surface-text);
+  box-shadow: var(--card-shadow);
+}
+.daily[hidden] {
+  display: none;
+}
+.daily-thumb {
+  width: 120px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: calc(var(--radius) * 0.6);
+  background: var(--line);
+}
+[data-layout^='tablet'] .daily-thumb {
+  width: 180px;
+}
+.home .daily h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.daily p {
+  margin: 4px 0 0;
+}
+.daily-credit {
+  font-size: 0.85rem;
+  color: var(--surface-muted);
+}
+.daily-go {
+  min-width: 120px;
+}
+[data-layout='phone'] .daily {
+  grid-template-columns: auto 1fr;
+}
+[data-layout='phone'] .daily-go {
+  grid-column: 1 / -1;
 }
 .new-btn .badge {
   display: flex;
@@ -728,6 +799,164 @@ button {
   accent-color: var(--press);
 }
 
+/* ---------------------------------------------------------------- library */
+
+.library-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.themes {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px var(--pad);
+  scrollbar-width: none;
+}
+.theme-tab {
+  flex-shrink: 0;
+  min-height: var(--touch);
+  padding: 6px 16px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+}
+.theme-tab[aria-pressed='true'] {
+  background: var(--press);
+  color: var(--press-text);
+  border-color: var(--press);
+}
+.library main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px var(--pad) calc(env(safe-area-inset-bottom) + var(--pad));
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+[data-layout='tablet-landscape'] .library-body {
+  flex-direction: row;
+}
+[data-layout='tablet-landscape'] .themes {
+  flex-direction: column;
+  width: 220px;
+  flex-shrink: 0;
+  overflow: auto;
+  padding: 16px 0 16px var(--pad);
+}
+[data-layout='tablet-landscape'] .theme-tab {
+  text-align: left;
+}
+[data-layout='tablet-landscape'] .library main {
+  padding-top: 16px;
+}
+.pictures {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--home-cols), minmax(0, 1fr));
+  gap: var(--gap);
+}
+.picture {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--line);
+  box-shadow: var(--card-shadow);
+  aspect-ratio: 4 / 3;
+}
+.picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.more {
+  align-self: center;
+}
+.offline-note {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--surface-text);
+}
+.download {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--pad);
+  background: #0007;
+}
+.download[hidden] {
+  display: none;
+}
+.download-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(380px, 100%);
+  padding: 24px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--surface-text);
+  text-align: center;
+}
+.download-card p {
+  margin: 0;
+}
+
+/* Where a library picture comes from. */
+.credit {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.credit a {
+  color: inherit;
+}
+.win-credit .credit {
+  color: var(--surface-muted);
+}
+.credit-dialog {
+  width: min(460px, calc(100% - 2 * var(--pad)));
+  border: none;
+  border-radius: var(--radius);
+  padding: 24px;
+  background: var(--surface);
+  color: var(--surface-text);
+}
+.credit-dialog::backdrop {
+  background: #0007;
+}
+.credit-dialog h2 {
+  margin: 0 0 10px;
+  font-size: 1.2rem;
+}
+.credit-title {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.credit-dialog form {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+}
+.play .top .info {
+  margin-left: -4px;
+}
+
 /* ---------------------------------------------------------------- game */
 
 .play .top {
@@ -1103,4 +1332,10 @@ button {
   color: #fff;
   font: 600 12px/1.4 system-ui, sans-serif;
   pointer-events: none;
+}
+
+.rot-hint {
+  margin: -4px 0 0;
+  font-size: 0.85rem;
+  opacity: 0.8;
 }
