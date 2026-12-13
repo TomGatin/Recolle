@@ -1,0 +1,71 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { createPuzzle, drag, nextMove, PHOTO, waitForGame } from './helpers';
+
+test('the create screen rates the picture and suggests a piece count', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles(PHOTO);
+  await expect(page.locator('.advice')).toContainText(/pièces conseillées/);
+});
+
+test('the adaptive cut makes a puzzle that loads', async ({ page }) => {
+  await createPuzzle(page, { pieces: 24, style: "Selon l'image" });
+  const n = await page.evaluate(() => (window as any).recolle.board.pieceCount);
+  expect(n).toBeGreaterThanOrEqual(20);
+});
+
+test('La boîte can show only the pieces of one colour', async ({ page }) => {
+  await createPuzzle(page);
+  await page.getByRole('button', { name: 'Tout ranger' }).click();
+  const swatches = page.locator('.swatch');
+  expect(await swatches.count()).toBeGreaterThan(1);
+  await swatches.first().click();
+  await expect(swatches.first()).toHaveAttribute('aria-pressed', 'true');
+  const shown = await page.evaluate(() => (window as any).recolle.view.trayShown.length);
+  expect(shown).toBeGreaterThan(0);
+  expect(shown).toBeLessThan(12);
+  await swatches.first().click();
+  expect(await page.evaluate(() => (window as any).recolle.view.trayShown.length)).toBe(12);
+});
+
+test('a finished game can be watched again', async ({ page }) => {
+  test.setTimeout(120_000);
+  await createPuzzle(page);
+  for (let k = 0; k < 40; k++) {
+    const move = await nextMove(page);
+    if (!move) break;
+    await drag(page, move.from, move.to);
+  }
+  await page.getByRole('button', { name: 'Revoir la partie' }).click();
+  await page.waitForFunction(() => (window as any).recolle?.replay);
+  // The film ends with the puzzle whole, as the game did.
+  await page.waitForFunction(() => (window as any).recolle.replay.isComplete(), undefined, { timeout: 30_000 });
+  await expect(page.locator('.replay-bar i')).toHaveAttribute('style', /width: 100%/);
+});
+
+test('a puzzle can be given as a picture and opened by the person who gets it', async ({ page }) => {
+  // No share sheet here: the gift is downloaded instead.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: undefined });
+  });
+  await createPuzzle(page, { mode: 'Mystère' });
+  await page.getByRole('button', { name: 'Offrir ce puzzle' }).click();
+  await page.getByLabel(/Ton prénom/).fill('Tom');
+  await page.getByLabel(/Un message/).fill('Joyeux anniversaire !');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Envoyer' }).click();
+  const file = await (await download).path();
+  await expect(page.locator('.gift-note')).toContainText('téléchargements');
+
+  // Someone else opens it: the puzzle starts straight away, with its words for the end.
+  await page.goto('./?debug');
+  await page.evaluate(() => indexedDB.deleteDatabase('recolle'));
+  await page.reload();
+  await page.locator('input[type=file]').setInputFiles({ name: 'Un puzzle pour toi.png', mimeType: 'image/png', buffer: readFileSync(file!) });
+  await waitForGame(page);
+  await expect(page.locator('.win-gift blockquote')).toHaveText('Joyeux anniversaire !');
+  await expect(page.locator('.win-gift figcaption')).toHaveText('Tom');
+  await expect(page.getByRole('button', { name: 'Modèle' })).toBeHidden();
+  await page.getByRole('button', { name: 'Retour' }).click();
+  await expect(page.locator('.card')).toHaveClass(/mystery/);
+});
