@@ -1,4 +1,5 @@
-import { applyEvent, Board, type BoardState, type ReplayLog } from '../game/board';
+import { Board } from '../game/board';
+import { ReplayPlayer, startState } from '../game/player';
 import { currentBudget } from '../game/budget';
 import { GameView } from '../game/view';
 import { generatePuzzle } from '../generator/puzzle';
@@ -9,23 +10,6 @@ import { ICONS } from './icons';
 
 export interface ReplayActions {
   onBack(): void;
-}
-
-/** A replay lasts between 8 and 40 seconds, whatever the game's length. */
-export function replayPace(events: number): number {
-  const total = Math.min(40_000, Math.max(8_000, events * 120));
-  return events ? total / events : 0;
-}
-
-/** The state of a board at the start of a game, ready to play the log again. */
-export function startState(board: Board, log: ReplayLog): BoardState {
-  return {
-    pos: [...log.start.pos],
-    rot: [...log.start.rot],
-    tray: [...log.start.tray],
-    group: board.def.pieces.map((p) => p.id),
-    locked: board.def.pieces.map(() => false),
-  };
 }
 
 /**
@@ -58,11 +42,7 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
 
   let view: GameView | undefined;
   let destroyed = false;
-  let timer: number | undefined;
-  let frame: number | undefined;
-  let playing = false;
-  let step = 0;
-  let board: Board | undefined;
+  let player: ReplayPlayer | undefined;
   let rec: PuzzleRecord | undefined;
   let recorder: MediaRecorder | undefined;
 
@@ -70,65 +50,23 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
   const bar = $<HTMLElement>(el, '.replay-bar i');
   const note = $(el, '.replay-note');
 
+  const showPlaying = () => {
+    toggle.innerHTML = player?.isPlaying ? `${ICONS.pause}Pause` : `${ICONS.play}Lecture`;
+  };
   const setPlaying = (on: boolean) => {
-    playing = on;
-    toggle.innerHTML = on ? `${ICONS.pause}Pause` : `${ICONS.play}Lecture`;
-    window.clearTimeout(timer);
-    if (on) next();
+    if (on) player?.play();
+    else player?.pause();
+    showPlaying();
   };
 
-  /** Slides the moved group to its drop spot, then drops it: one step of the film. */
-  const next = () => {
-    if (!board || !rec?.replay || !view || !playing) return;
-    const events = rec.replay.events;
-    if (step >= events.length) {
-      setPlaying(false);
-      recorder?.stop();
-      return;
-    }
-    const pace = replayPace(events.length);
-    const e = events[step++];
-    bar.style.width = `${(step / events.length) * 100}%`;
-    if (e.m === 'd') {
-      const b = board;
-      const v = view;
-      const gid = b.groupOf(e.id);
-      const fromX = b.x(e.id);
-      const fromY = b.y(e.id);
-      const members = [...b.membersOf(gid)];
-      const t0 = performance.now();
-      const glide = Math.max(60, pace * 0.8);
-      const animate = () => {
-        const k = Math.min(1, (performance.now() - t0) / glide);
-        const ease = 1 - (1 - k) ** 3;
-        b.moveGroup(gid, fromX + (e.x - fromX) * ease - b.x(e.id), fromY + (e.y - fromY) * ease - b.y(e.id));
-        v.refresh(members);
-        if (k < 1) frame = requestAnimationFrame(animate);
-        else {
-          v.refresh(applyEvent(b, e));
-          timer = window.setTimeout(next, pace - glide);
-        }
-      };
-      frame = requestAnimationFrame(animate);
-    } else {
-      view.refresh(applyEvent(board, e));
-      timer = window.setTimeout(next, pace);
-    }
-  };
-
-  const restart = async () => {
-    if (!rec?.replay || !view) return;
-    window.clearTimeout(timer);
-    if (frame) cancelAnimationFrame(frame);
-    board!.load(startState(board!, rec.replay));
-    view.refresh(board!.def.pieces.map((p) => p.id));
+  const restart = () => {
+    if (!player || !view) return;
+    player.rewind();
     view.fitView();
-    step = 0;
-    bar.style.width = '0%';
     setPlaying(true);
   };
 
-  toggle.addEventListener('click', () => setPlaying(!playing));
+  toggle.addEventListener('click', () => setPlaying(!player?.isPlaying));
   $(el, '.restart').addEventListener('click', restart);
   $(el, '.back').addEventListener('click', () => actions.onBack());
 
@@ -163,7 +101,7 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
     rec = await getPuzzle(id);
     if (!rec?.replay || destroyed) return;
     const bitmap = await createImageBitmap(rec.image);
-    board = new Board(generatePuzzle(rec.params));
+    const board = new Board(generatePuzzle(rec.params));
     board.load(startState(board, rec.replay));
     const v = await GameView.create({
       // The table is opaque here: it covers the stage only, not the panel.
@@ -183,6 +121,12 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
       return;
     }
     view = v;
+    player = new ReplayPlayer(board, v, rec.replay);
+    player.onProgress = (f) => (bar.style.width = `${f * 100}%`);
+    player.onEnd = () => {
+      showPlaying();
+      recorder?.stop();
+    };
     film.hidden = !canFilm;
     if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { recolle: { replay: board } });
     $(el, '.loading').hidden = true;
@@ -194,9 +138,7 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
     el,
     destroy: () => {
       destroyed = true;
-      playing = false;
-      window.clearTimeout(timer);
-      if (frame) cancelAnimationFrame(frame);
+      player?.pause();
       recorder?.stop();
       view?.destroy();
     },
