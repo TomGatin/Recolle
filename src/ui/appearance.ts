@@ -3,6 +3,7 @@ import { generatePuzzle } from '../generator/puzzle';
 import { currentTheme, setTheme, THEME_IDS, THEMES, type Theme } from '../theme';
 import { $, html, type Screen } from './dom';
 import { ICONS } from './icons';
+import { setSound, soundOn } from '../fx/sound';
 
 export interface AppearanceActions {
   onBack(): void;
@@ -70,10 +71,27 @@ export function appearanceScreen(actions: AppearanceActions): Screen {
         <fieldset>
           <legend>Change l'habillage de l'app. Tes puzzles et tes réglages restent les mêmes.</legend>
         </fieldset>
+        <fieldset class="sound-choice">
+          <legend>Sons</legend>
+          <div class="chips">
+            <button class="chip" data-sound="on">Activés</button>
+            <button class="chip" data-sound="off">Coupés</button>
+          </div>
+        </fieldset>
       </main>
     </div>`);
 
-  const fieldset = $(el, 'fieldset');
+  const fieldset = $(el, 'fieldset:not(.sound-choice)');
+  const soundChips = [...el.querySelectorAll<HTMLButtonElement>('[data-sound]')];
+  const showSound = () =>
+    soundChips.forEach((c) => c.setAttribute('aria-pressed', String((c.dataset.sound === 'on') === soundOn())));
+  showSound();
+  for (const chip of soundChips) {
+    chip.addEventListener('click', async () => {
+      await setSound(chip.dataset.sound === 'on');
+      showSound();
+    });
+  }
   for (const id of THEME_IDS) {
     const t = THEMES[id];
     const option = html(`
