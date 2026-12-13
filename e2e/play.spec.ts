@@ -79,7 +79,7 @@ test('a puzzle is created from a photo, solved by dragging, and saved', async ({
   await page.getByRole('button', { name: 'Retour' }).click();
   await expect(page.locator('.card')).toHaveCount(1);
   await page.reload();
-  await expect(page.locator('.card .meta')).toContainText(`${Math.round(halfway * 100)} %`);
+  await expect(page.locator('.card .meta')).toContainText(`${Math.round(halfway * 100)}\u00a0%`);
   await page.evaluate(() => delete (window as any).recolle);
   await page.locator('.card .open').click();
   await waitForGame(page);
@@ -95,7 +95,7 @@ test('a puzzle is created from a photo, solved by dragging, and saved', async ({
   await expect(page.locator('.win-text')).toContainText('12 pièces');
 
   await page.getByRole('button', { name: 'Retour' }).click();
-  await expect(page.locator('.card .meta')).toContainText('terminé');
+  await expect(page.locator('.card .meta')).toContainText('Fini');
 });
 
 test('the home screen fits the screen without sideways scrolling', async ({ page }) => {
