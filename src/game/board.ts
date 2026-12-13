@@ -9,6 +9,10 @@ export interface BoardState {
   group: number[];
   /** Piece placed at its final spot on the board. */
   locked: boolean[];
+  /** Pieces put away in La boîte (the tray), in display order. Missing in old saves. */
+  tray?: number[];
+  /** Quarter turns of each piece (0 = upright). Missing in old saves. */
+  rot?: number[];
 }
 
 export interface SnapResult {
@@ -24,6 +28,7 @@ export class Board {
   readonly def: PuzzleDef;
   readonly state: BoardState;
   private members = new Map<number, number[]>();
+  private traySet = new Set<number>();
 
   constructor(def: PuzzleDef, state?: BoardState) {
     this.def = def;
@@ -33,6 +38,9 @@ export class Board {
       group: def.pieces.map((p) => p.id),
       locked: new Array(n).fill(false),
     };
+    this.state.tray ??= [];
+    this.state.rot ??= new Array(n).fill(0);
+    for (const id of this.state.tray) this.traySet.add(id);
     for (let i = 0; i < n; i++) {
       const g = this.state.group[i];
       const list = this.members.get(g);
@@ -67,6 +75,68 @@ export class Board {
 
   isLocked(id: number): boolean {
     return this.state.locked[id];
+  }
+
+  /** Pieces in La boîte, in display order. */
+  get tray(): readonly number[] {
+    return this.state.tray!;
+  }
+
+  inTray(id: number): boolean {
+    return this.traySet.has(id);
+  }
+
+  /** Only a loose piece (not joined, not placed) can go in La boîte. */
+  canStore(id: number): boolean {
+    return !this.state.locked[id] && this.membersOf(this.groupOf(id)).length === 1;
+  }
+
+  /** Puts a loose piece in La boîte at `index` (the end by default). */
+  store(id: number, index = Infinity): boolean {
+    if (!this.canStore(id)) return false;
+    const tray = this.state.tray!;
+    const at = tray.indexOf(id);
+    if (at >= 0) tray.splice(at, 1);
+    tray.splice(Math.max(0, Math.min(index, tray.length)), 0, id);
+    this.traySet.add(id);
+    return true;
+  }
+
+  /** Takes a piece out of La boîte and puts its box's corner at (x, y) on the table. */
+  unstore(id: number, x: number, y: number): void {
+    const tray = this.state.tray!;
+    const at = tray.indexOf(id);
+    if (at >= 0) tray.splice(at, 1);
+    this.traySet.delete(id);
+    this.state.pos[2 * id] = x;
+    this.state.pos[2 * id + 1] = y;
+  }
+
+  /** "Tout ranger": every loose piece on the table goes in La boîte, in a random order. */
+  storeAll(rng: Rng): number {
+    const loose = this.def.pieces.map((p) => p.id).filter((id) => !this.inTray(id) && this.canStore(id));
+    for (let i = loose.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [loose[i], loose[j]] = [loose[j], loose[i]];
+    }
+    for (const id of loose) this.store(id);
+    return loose.length;
+  }
+
+  rot(id: number): number {
+    return this.state.rot![id];
+  }
+
+  /** Turns a loose piece a quarter turn clockwise. Joined pieces are always upright. */
+  rotate(id: number): boolean {
+    if (!this.canStore(id)) return false;
+    this.state.rot![id] = (this.state.rot![id] + 1) % 4;
+    return true;
+  }
+
+  /** Gives every piece a random orientation (puzzles played with rotation). */
+  scatterRotations(rng: Rng): void {
+    for (const p of this.def.pieces) this.state.rot![p.id] = Math.floor(rng() * 4);
   }
 
   /** Progress: joins made over the total number of joins. */
@@ -126,6 +196,7 @@ export class Board {
       maxX = this.def.params.width,
       maxY = this.def.params.height;
     for (const p of this.def.pieces) {
+      if (this.inTray(p.id)) continue;
       minX = Math.min(minX, this.x(p.id));
       minY = Math.min(minY, this.y(p.id));
       maxX = Math.max(maxX, this.x(p.id) + p.bounds.w);
@@ -156,12 +227,14 @@ export class Board {
   drop(gid: number, tol: number): { gid: number; result: SnapResult } {
     const result: SnapResult = { merged: 0, locked: false };
     const pieces = this.def.pieces;
+    // A turned piece fits nowhere until it is upright again.
+    if (this.membersOf(gid).some((id) => this.rot(id) !== 0)) return { gid, result };
     let changed = true;
     while (changed) {
       changed = false;
       for (const id of this.membersOf(gid)) {
         for (const nb of pieces[id].neighbors) {
-          if (this.state.group[nb] === gid) continue;
+          if (this.state.group[nb] === gid || this.inTray(nb) || this.rot(nb) !== 0) continue;
           const ex = pieces[nb].bounds.x - pieces[id].bounds.x;
           const ey = pieces[nb].bounds.y - pieces[id].bounds.y;
           const ax = this.x(nb) - this.x(id);
