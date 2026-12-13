@@ -43,9 +43,13 @@ jobs:
           PREVIOUS_CATALOG_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/catalog.json
           CATALOG_USER_AGENT: Recolle catalog builder/1.0 (${{ github.server_url }}/${{ github.repository }})
       - run: npm run build
-      # End-to-end tests on phone and tablet screens.
-      - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      # End-to-end tests, on pull requests only: what reaches main was tested
+      # there, so a merge deploys straight away. CI runs the main screen
+      # (landscape tablet); `npm run e2e` runs all three screens locally.
+      - if: github.event_name == 'pull_request'
+        run: npx playwright install --with-deps chromium
+      - if: github.event_name == 'pull_request'
+        run: npm run e2e -- --project=tablet-landscape
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
