@@ -7,7 +7,8 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 ## Features
 
 - Puzzles from your own photos: crop, pick 12 to 2000 pieces (1000 on a phone).
-- Four cuts: **Classique** (jigsaw on a grid), **Carrés** (squares), **Formes libres** (irregular pieces from a relaxed Voronoi diagram, with tabs) and **Nid d'abeille** (hexagons, with tabs).
+- Five cuts: **Classique** (jigsaw on a grid), **Carrés** (squares), **Formes libres** (irregular pieces from a relaxed Voronoi diagram, with tabs), **Nid d'abeille** (hexagons, with tabs) and **Selon l'image** (irregular pieces sized by the picture's detail: small pieces in the detailed parts, or in the plain parts).
+- Picture analysis when creating a puzzle: a difficulty from 1 to 5 stars (large plain areas are hard) and a suggested piece count.
 - Four games, chosen when creating a puzzle:
   - **Puzzle**: free pieces on the table.
   - **Mystère**: the same without the Modèle tool; the picture stays blurred on the home screen until the puzzle is done.
@@ -20,6 +21,9 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 - Procedural cutting: the same seed always gives the same puzzle.
 - Snapping, groups of joined pieces, autosave, resume where you left off.
 - **La boîte**, the piece tray: drag a loose piece into it to tidy the table, drag it back out, or put every loose piece away with **Tout ranger**. A column beside the table on a landscape tablet, a strip below it elsewhere.
+- Colour filter: buttons above La boîte, one per main colour of the picture, show only the pieces of that colour.
+- **Revoir la partie**: every move is recorded; after the win the game plays again sped up (8 to 40 seconds), and can be saved as a video (WebM, shared or downloaded).
+- **Offrir**: a puzzle can be given. It leaves as a PNG picture (the blurred photo with "Un puzzle pour toi"), with the puzzle hidden inside it in private PNG chunks, plus an optional name and message shown at the end. Android only shares pictures, videos and documents between apps, so a picture can travel by message or e-mail. The person who gets it opens it with "Share → Recolle" or with "Nouveau puzzle": the puzzle starts straight away, its card stays blurred until it is done. Messaging apps that recompress photos remove the hidden puzzle, so the card asks to send it as a file.
 - Tools: **Modèle** shows the picture on the board with an opacity slider, **Bords** keeps only the edge pieces in La boîte, **Tout voir** fits the whole table on screen.
 - Two hands at once on a tablet: each finger on a piece drags it; two fingers on the empty table zoom.
 - Optional rotation, chosen when creating a puzzle: pieces start turned and a tap turns them; a piece only snaps once upright.
@@ -86,8 +90,10 @@ Once installed, the app works without a network connection.
 |---|---|
 | `src/generator/` | Procedural cutting. Edges are Bézier curves (Draradech's method), shared by two neighbouring pieces. Free shapes and hexagons (`cells.ts`) are the Voronoi cells (d3-delaunay) of relaxed random points or of a honeycomb, with the same tabs on long enough edges. Also exports a puzzle's cuts as die lines. |
 | `src/modes/` | Pure logic of the taquin (solvable mixing, sliding) and of swap. |
+| `src/image/analyze.ts` | Picture analysis on a 160 px copy: Sobel detail map, coarse detail grid for the adaptive cut, k-means palette, colour of each piece, difficulty and colour names. |
+| `src/gift/` | Gift cards: PNG chunks (`png.ts`), packing and checking a gift (`gift.ts`), drawing and opening one (`share.ts`). |
 | `src/game/budget.ts` | Texture budget and largest piece count, from the device's screen and memory. |
-| `src/game/board.ts` | Pure logic: positions, groups of joined pieces, snapping, win detection, La boîte and rotation. |
+| `src/game/board.ts` | Pure logic: positions, groups of joined pieces, snapping, win detection, La boîte and rotation; records every move for the replay (`applyEvent` plays one again). |
 | `src/game/view.ts`, `textures.ts`, `atlas.ts`, `cutter.ts` | PixiJS (WebGL) rendering and gestures. One canvas covers the table and La boîte, so a piece moves between them in one drag; several fingers drag several pieces; pan and pinch on the empty table. Shadows and the board are drawn from the theme. Pieces are packed in texture pages (`atlas.ts`) and drawn in a worker (`cutter.worker.ts`). |
 | `src/theme/` | The three themes (game look in `themes.ts`), saving and applying the chosen one, bundled fonts. Colours and fonts are CSS variables under `[data-theme]` in `src/style.css`. |
 | `src/install/` | Install help banner and the rules deciding which help to show. |
@@ -96,7 +102,7 @@ Once installed, the app works without a network connection.
 | `scripts/` | The catalog builder and its sources (run in CI). |
 | `public/share-target.js` | Service worker part receiving pictures shared from other apps. |
 | `src/storage/` | IndexedDB (Dexie): puzzles (with their credit) and settings. |
-| `src/ui/` | Screens (home, library, create, game, taquin and swap in `tiles.ts`, Apparence), puzzle cards per theme, screen formats (`layout.ts`, sets `data-layout`), keeping the screen on (`wakelock.ts`). |
+| `src/ui/` | Screens (home, library, create, game, taquin and swap in `tiles.ts`, replay, Apparence), the gift dialog, puzzle cards per theme, screen formats (`layout.ts`, sets `data-layout`), keeping the screen on (`wakelock.ts`). |
 | `e2e/` | Playwright tests, run on the three screen formats. |
 
 ## Roadmap
@@ -108,6 +114,6 @@ Once installed, the app works without a network connection.
 - [x] Step 4: performance for big puzzles (texture atlas, worker).
 - [x] Step 5: online library by theme and puzzle of the day.
 - [x] Step 6: free-shape and hexagonal cuts, taquin, swap and mystery modes.
-- [ ] Step 7: image analysis, colour filter, adaptive cutting, replay, `.puzzle` gift mode.
+- [x] Step 7: image analysis, colour filter, adaptive cutting, replay, gift mode (a PNG card instead of a `.puzzle` file).
 - [ ] Step 8: accessibility and polish.
 - [ ] Step 9: Android APK with Capacitor.
