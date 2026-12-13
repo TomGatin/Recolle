@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
-
-const PHOTO = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url));
+import { createPuzzle } from './helpers';
 const theme = (page: import('@playwright/test').Page) => page.evaluate(() => document.documentElement.dataset.theme);
 
 test('Carton is the default look', async ({ page }) => {
@@ -25,16 +23,16 @@ test('the chosen look applies at once and is kept after a restart', async ({ pag
 });
 
 test('the game table follows a theme change mid-game', async ({ page }) => {
-  await page.goto('./?debug');
-  await page.locator('input[type=file]').setInputFiles(PHOTO);
-  await page.getByRole('button', { name: '12', exact: true }).click();
-  await page.getByRole('button', { name: /Créer le puzzle/ }).click();
-  await page.waitForFunction(() => (window as any).recolle?.board, undefined, { timeout: 15_000 });
+  await createPuzzle(page);
 
-  const table = () => page.evaluate(() => (window as any).recolle.view.app.renderer.background.color.toNumber());
-  expect(await table()).toBe(0x2e5a4b);
+  // The page paints the table; the canvas draws the board with the theme's look.
+  const table = () => page.locator('.stage').evaluate((e) => getComputedStyle(e).backgroundColor);
+  const board = () => page.evaluate(() => (window as any).recolle.view.look.board.fill as number);
+  expect(await table()).toBe('rgb(46, 90, 75)');
+  expect(await board()).toBe(0x386a59);
   await page.evaluate(() => (window as any).recolle.setTheme('labo'));
-  expect(await table()).toBe(0xdde1e4);
+  expect(await table()).toBe('rgb(221, 225, 228)');
+  expect(await board()).toBe(0xf3f4f6);
 });
 
 test('the format follows the screen', async ({ page }, info) => {

@@ -2,11 +2,12 @@ import { Board } from '../game/board';
 import { GameView } from '../game/view';
 import { generatePuzzle } from '../generator/puzzle';
 import { createRng, randomSeed } from '../generator/rng';
-import { getPuzzle, savePuzzle, type PuzzleRecord } from '../storage/db';
+import { getPuzzle, getSetting, savePuzzle, setSetting, type PuzzleRecord } from '../storage/db';
 import { $, formatDuration, html, type Screen } from './dom';
 import { currentTheme, onThemeChange, setTheme } from '../theme';
 import { ICONS } from './icons';
 import { onLayoutChange } from './layout';
+import { keepScreenOn } from './wakelock';
 
 export interface PlayActions {
   onBack(): void;
@@ -25,8 +26,16 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       <div class="play-body">
         <div class="stage"></div>
         <aside class="panel">
+          <div class="tray-head">
+            <h2>La boîte</h2>
+            <span class="tray-count"></span>
+            <button class="tray-all">${ICONS.box}Tout ranger</button>
+          </div>
+          <div class="tray-slot" aria-label="La boîte : glisse une pièce vers la table pour la sortir"></div>
+          <label class="ghost-row" hidden>Opacité du modèle <input class="ghost-alpha" type="range" min="10" max="100" /></label>
           <div class="tools">
             <button class="tool ghost" aria-pressed="false">${ICONS.eye}Modèle</button>
+            <button class="tool edges" aria-pressed="false">${ICONS.edges}Bords</button>
             <button class="tool fit">${ICONS.fit}Tout voir</button>
           </div>
         </aside>
@@ -94,6 +103,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     } else resume();
   };
   document.addEventListener('visibilitychange', onVisibility);
+  const releaseScreen = keepScreenOn();
   const offTheme = onThemeChange((t) => view?.setLook(t.game));
   // After turning the tablet, show the whole puzzle again once the stage has its new size.
   const offLayout = onLayoutChange(() => requestAnimationFrame(() => requestAnimationFrame(() => view?.fitView())));
@@ -107,12 +117,28 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     $(el, '.win').hidden = false;
   };
 
+  const toggle = (btn: HTMLElement) => {
+    const on = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', String(on));
+    return on;
+  };
   const ghostBtn = $(el, '.ghost');
-  ghostBtn.addEventListener('click', () => {
-    const on = ghostBtn.getAttribute('aria-pressed') !== 'true';
-    ghostBtn.setAttribute('aria-pressed', String(on));
-    view?.setGhost(on);
+  const ghostAlpha = $<HTMLInputElement>(el, '.ghost-alpha');
+  const ghostRow = $(el, '.ghost-row');
+  const showGhost = () =>
+    view?.setGhost(ghostBtn.getAttribute('aria-pressed') === 'true', Number(ghostAlpha.value) / 100);
+  getSetting<number>('ghostOpacity', Math.round(currentTheme().game.ghostAlpha * 100)).then((v) => {
+    ghostAlpha.value = String(v);
   });
+  ghostBtn.addEventListener('click', () => {
+    ghostRow.hidden = !toggle(ghostBtn);
+    showGhost();
+  });
+  ghostAlpha.addEventListener('input', showGhost);
+  ghostAlpha.addEventListener('change', () => setSetting('ghostOpacity', Number(ghostAlpha.value)));
+  const edgesBtn = $(el, '.edges');
+  edgesBtn.addEventListener('click', () => view?.setEdgesOnly(toggle(edgesBtn)));
+  $(el, '.tray-all').addEventListener('click', () => view?.storeAll());
   $(el, '.fit').addEventListener('click', () => view?.fitView());
   $(el, '.back').addEventListener('click', () => actions.onBack());
   $(el, '.home').addEventListener('click', () => actions.onBack());
@@ -138,15 +164,20 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     const stage = $(el, '.stage');
     if (!rec.state) {
       const aspect = stage.clientWidth / Math.max(1, stage.clientHeight) || 1;
-      board.scatter(createRng(rec.params.seed ^ 0x9e3779b9), aspect);
+      const rng = createRng(rec.params.seed ^ 0x9e3779b9);
+      board.scatter(rng, aspect);
+      if (rec.params.rotation) board.scatterRotations(rng);
     }
     const label = $(el, '.loading span');
-    const v = await GameView.create(
-      stage,
+    const trayCount = $(el, '.tray-count');
+    const v = await GameView.create({
+      host: $(el, '.play-body'),
+      regions: { table: stage, tray: $(el, '.tray-slot') },
       board,
-      bitmap,
-      currentTheme().game,
-      {
+      image: bitmap,
+      look: currentTheme().game,
+      rotation: !!rec.params.rotation,
+      callbacks: {
         onChange: () => {
           updateStats();
           saveSoon();
@@ -158,9 +189,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
           updateStats();
           showWin();
         },
+        onTray: (n) => (trayCount.textContent = n === 0 ? 'vide' : n === 1 ? '1 pièce' : `${n} pièces`),
       },
-      (f) => (label.textContent = `Découpage des pièces… ${Math.round(f * 100)} %`),
-    );
+      onLoading: (f) => (label.textContent = `Découpage des pièces… ${Math.round(f * 100)} %`),
+    });
     bitmap.close();
     if (destroyed) {
       v.destroy();
@@ -185,6 +217,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       document.removeEventListener('visibilitychange', onVisibility);
       offTheme();
       offLayout();
+      releaseScreen();
       window.removeEventListener('pagehide', saveNow);
       view?.destroy();
     },

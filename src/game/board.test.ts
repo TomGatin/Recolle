@@ -72,4 +72,63 @@ describe('Board', () => {
     expect(copy.isComplete()).toBe(true);
     expect(copy.membersOf(copy.groupOf(0))).toHaveLength(16);
   });
+
+  it('puts loose pieces in La boîte and takes them out', () => {
+    const b = new Board(def);
+    b.scatter(createRng(1));
+    expect(b.store(5)).toBe(true);
+    expect(b.store(2, 0)).toBe(true);
+    expect(b.tray).toEqual([2, 5]);
+    expect(b.inTray(5)).toBe(true);
+    b.unstore(5, 900, 900);
+    expect(b.tray).toEqual([2]);
+    expect([b.x(5), b.y(5)]).toEqual([900, 900]);
+  });
+
+  it('keeps joined and placed pieces out of La boîte', () => {
+    const b = new Board(def);
+    b.scatter(createRng(1));
+    place(b, 0, 1000, 1000);
+    place(b, 1, 1000, 1000, 3, 0);
+    b.drop(b.groupOf(1), tol);
+    place(b, 15, 0, 0, 2, 2);
+    b.drop(b.groupOf(15), tol);
+    expect(b.store(0)).toBe(false);
+    expect(b.store(15)).toBe(false);
+    expect(b.storeAll(createRng(3))).toBe(def.pieces.length - 3);
+    expect(b.inTray(0) || b.inTray(1) || b.inTray(15)).toBe(false);
+  });
+
+  it('leaves La boîte out of the view and of snapping', () => {
+    const b = new Board(def);
+    place(b, 1, 5000, 5000);
+    b.store(1);
+    const e = b.extent();
+    expect(e.x + e.w).toBeLessThan(1000);
+    place(b, 0, 5000, 5000, 2, 0);
+    expect(b.drop(b.groupOf(0), tol).result.merged).toBe(0);
+  });
+
+  it('only snaps upright pieces', () => {
+    const b = new Board(def);
+    b.scatter(createRng(1));
+    place(b, 0, 1000, 1000);
+    place(b, 1, 1000, 1000, 3, 0);
+    b.rotate(1);
+    expect(b.drop(b.groupOf(1), tol).result.merged).toBe(0);
+    b.rotate(1);
+    b.rotate(1);
+    b.rotate(1);
+    expect(b.rot(1)).toBe(0);
+    expect(b.drop(b.groupOf(1), tol).result.merged).toBe(1);
+    expect(b.rotate(1)).toBe(false);
+  });
+
+  it('opens saves made before La boîte and rotation existed', () => {
+    const old = new Board(def);
+    const { pos, group, locked } = old.state;
+    const b = new Board(def, { pos, group, locked });
+    expect(b.tray).toEqual([]);
+    expect(b.rot(3)).toBe(0);
+  });
 });

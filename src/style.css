@@ -25,6 +25,9 @@
   --press: #1d2b26;
   --press-text: #f5c518;
   --table: #2e5a4b;
+  --panel-bg: #c9ad86;
+  --tray-bg: #ba9c72;
+  --tray-inset: inset 0 2px 6px rgba(60, 40, 10, 0.35);
   --radius: 6px;
   --card-shadow: 0 6px 0 #a98c64, 0 7px 14px rgba(40, 30, 15, 0.25);
   --icon-bg: transparent;
@@ -53,6 +56,9 @@
   --press: #d6006f;
   --press-text: #ffffff;
   --table: #dde1e4;
+  --panel-bg: #ffffff;
+  --tray-bg: #eef0f2;
+  --tray-inset: inset 0 0 0 1px rgba(26, 35, 51, 0.1);
   --radius: 0;
   --card-shadow: 0 1px 2px rgba(26, 35, 51, 0.18);
   --icon-bg: transparent;
@@ -81,6 +87,9 @@
   --press: #ffc21a;
   --press-text: #0f1d5c;
   --table: #2342c8;
+  --panel-bg: #1a34a8;
+  --tray-bg: #14298a;
+  --tray-inset: inset 0 3px 0 rgba(0, 0, 0, 0.25);
   --radius: 16px;
   --card-shadow: 0 5px 0 #0f1d5c;
   --icon-bg: #ffffff;
@@ -688,7 +697,8 @@ button {
   gap: 10px;
 }
 .lbl {
-  width: 70px;
+  width: 80px;
+  line-height: 1.2;
   flex-shrink: 0;
   color: var(--muted);
   font-weight: 600;
@@ -761,31 +771,124 @@ button {
 .stage canvas {
   display: block;
 }
-/* Side panel on a landscape tablet, bottom bar elsewhere. It will hold
-   La boîte (the piece tray) above the tools. */
+/*
+ * Side panel on a landscape tablet, bottom bar elsewhere, holding La boîte
+ * (the piece tray) and the tools. One game canvas covers the whole body:
+ * the page paints the table and the tray underneath it, and the panel's
+ * buttons sit above it.
+ */
+.play-body {
+  position: relative;
+}
+.game-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
 .panel {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px var(--pad) calc(env(safe-area-inset-bottom) + 12px);
-  background: var(--bg);
+  gap: 10px;
+  padding: 10px var(--pad) calc(env(safe-area-inset-bottom) + 12px);
+  background: var(--panel-bg);
+  color: var(--text);
+}
+[data-theme='labo'] .panel {
+  color: var(--surface-text);
+  box-shadow: 0 -1px 0 var(--line);
+}
+[data-theme='bois'] .panel {
+  border-radius: 22px 22px 0 0;
+}
+.tray-head,
+.tools,
+.ghost-row {
+  position: relative;
+  z-index: 2;
+}
+.tray-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tray-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.tray-count {
+  flex: 1;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+.tray-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 4px 10px;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+}
+.tray-all .ico {
+  width: 20px;
+  height: 20px;
+}
+.tray-slot {
+  flex-shrink: 0;
+  height: 104px;
+  border-radius: var(--radius);
+  background: var(--tray-bg);
+  box-shadow: var(--tray-inset);
+}
+[data-layout='tablet-portrait'] .tray-slot {
+  height: 190px;
+}
+.ghost-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.ghost-row input {
+  flex: 1;
+  accent-color: var(--press);
 }
 .tools {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.tools .tool {
+  padding: 6px 8px;
+  font-size: 0.95rem;
+}
+[data-theme='labo'] .tools .tool:not([aria-pressed='true']) {
+  color: var(--surface-text);
 }
 [data-layout='tablet-landscape'] .play-body {
   flex-direction: row;
 }
 [data-layout='tablet-landscape'] .panel {
   width: var(--panel);
-  justify-content: flex-end;
-  padding: 16px 20px calc(env(safe-area-inset-bottom) + 20px);
+  padding: 16px 18px calc(env(safe-area-inset-bottom) + 18px);
 }
-[data-layout='tablet-landscape'] .tools {
-  grid-template-columns: 1fr;
+[data-theme='bois'][data-layout='tablet-landscape'] .panel {
+  border-radius: 22px 0 0 22px;
+}
+[data-layout='tablet-landscape'] .tray-slot {
+  flex: 1;
+  height: auto;
+}
+[data-layout='tablet-landscape'] .tools .tool {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 64px;
+  font-size: 0.85rem;
 }
 
 .loading {

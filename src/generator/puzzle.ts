@@ -15,6 +15,8 @@ export interface PuzzleParams {
   tabSize?: number;
   /** Shape randomness, as a fraction of the piece (0.04 by default). */
   jitter?: number;
+  /** Game option, not used by the cutting: pieces start turned and must be rotated. */
+  rotation?: boolean;
 }
 
 export interface PieceDef {

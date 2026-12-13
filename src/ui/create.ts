@@ -53,6 +53,7 @@ export function createScreen(file: File, actions: CreateActions): Screen {
         <div class="row"><span class="lbl">Zoom</span><input class="zoom" type="range" min="30" max="100" value="100" /></div>
         <div class="row"><span class="lbl">Pièces</span><div class="chips counts"></div></div>
         <div class="row"><span class="lbl">Découpe</span><div class="chips styles"></div></div>
+        <div class="row"><span class="lbl">Pièces tournées</span><div class="chips rot"></div></div>
         <button class="primary go" disabled>Chargement de la photo…</button>
       </section>
       </div>
@@ -66,6 +67,7 @@ export function createScreen(file: File, actions: CreateActions): Screen {
   let zoom = 1;
   let count = 48;
   let style: CutStyle = 'classic';
+  let rotation = false;
   let cx = 0,
     cy = 0;
   // Scale and offset of the photo as drawn in the canvas.
@@ -148,6 +150,15 @@ export function createScreen(file: File, actions: CreateActions): Screen {
   chips($(el, '.ratios'), RATIOS, null, (v) => ((ratio = v), draw()));
   chips($(el, '.counts'), COUNTS.map((n) => ({ label: String(n), value: n })), count, (v) => ((count = v), draw()));
   chips($(el, '.styles'), STYLES, style, (v) => (style = v));
+  chips(
+    $(el, '.rot'),
+    [
+      { label: 'Non', value: false },
+      { label: 'Oui, touche une pièce pour la tourner', value: true },
+    ],
+    rotation,
+    (v) => (rotation = v),
+  );
   const zoomInput = $<HTMLInputElement>(el, '.zoom');
   zoomInput.addEventListener('input', () => {
     zoom = Number(zoomInput.value) / 100;
@@ -226,7 +237,7 @@ export function createScreen(file: File, actions: CreateActions): Screen {
         updatedAt: now,
         image: prepared.image,
         thumb: prepared.thumb,
-        params: { width: prepared.width, height: prepared.height, cols, rows, seed: randomSeed(), style },
+        params: { width: prepared.width, height: prepared.height, cols, rows, seed: randomSeed(), style, rotation },
         elapsedMs: 0,
         progress: 0,
       });
