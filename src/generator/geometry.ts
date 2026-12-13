@@ -107,3 +107,11 @@ export function tracePath(
   }
   ctx.closePath();
 }
+
+/** SVG path data for an open or closed run of cubics, mapped by (x, y) => (x * sx + dx, y * sy + dy). */
+export function svgPath(cubics: Cubic[], closed: boolean, sx = 1, sy = 1, dx = 0, dy = 0): string {
+  const f = (p: Pt) => `${+(p.x * sx + dx).toFixed(4)} ${+(p.y * sy + dy).toFixed(4)}`;
+  let d = `M${f(cubics[0][0])}`;
+  for (const [, c1, c2, p] of cubics) d += `C${f(c1)} ${f(c2)} ${f(p)}`;
+  return closed ? `${d}Z` : d;
+}

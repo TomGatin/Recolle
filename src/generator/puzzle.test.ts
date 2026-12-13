@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flatten, polygonArea, reverseEdge } from './geometry';
-import { generatePuzzle, gridFor, type PuzzleParams } from './puzzle';
+import { cutLines, generatePuzzle, gridFor, type PuzzleParams } from './puzzle';
 
 const base: PuzzleParams = { width: 1200, height: 900, cols: 8, rows: 6, seed: 42, style: 'classic' };
 
@@ -79,5 +79,13 @@ describe('generatePuzzle', () => {
     ).length;
     expect(outward).toBeGreaterThan(100);
     expect(outward).toBeLessThan(280);
+  });
+});
+
+describe('cutLines', () => {
+  it('draws every cut exactly once', () => {
+    const def = generatePuzzle(base);
+    const { cols, rows } = base;
+    expect(cutLines(def)).toHaveLength(2 * cols * rows + cols + rows);
   });
 });
