@@ -15,11 +15,13 @@
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/familjen-grotesk": "^5.3.1",
     "@fontsource-variable/gabarito": "^5.3.1",
+    "d3-delaunay": "^6.0.6",
     "dexie": "^4.4.7",
     "pixi.js": "^8.23.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "@types/d3-delaunay": "^6.0.4",
     "@types/node": "^24.19.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",

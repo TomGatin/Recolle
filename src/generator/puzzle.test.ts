@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { flatten, polygonArea, reverseEdge } from './geometry';
-import { cutLines, generatePuzzle, gridFor, type PuzzleParams } from './puzzle';
+import { flatten, pointInPolygon, polygonArea, reverseEdge } from './geometry';
+import { createRng } from './rng';
+import { cutLines, generatePuzzle, gridFor, isEdgePiece, pieceTotal, type PuzzleParams } from './puzzle';
 
 const base: PuzzleParams = { width: 1200, height: 900, cols: 8, rows: 6, seed: 42, style: 'classic' };
 
@@ -87,5 +88,76 @@ describe('cutLines', () => {
     const def = generatePuzzle(base);
     const { cols, rows } = base;
     expect(cutLines(def)).toHaveLength(2 * cols * rows + cols + rows);
+  });
+});
+
+describe('free and hex cuts', () => {
+  for (const style of ['free', 'hex'] as const) {
+    describe(style, () => {
+      const params: PuzzleParams = { ...base, style, cols: 10, rows: 8 };
+      const def = generatePuzzle(params);
+
+      it('has as many pieces as pieceTotal says', () => {
+        expect(def.pieces).toHaveLength(pieceTotal(params));
+        def.pieces.forEach((p, i) => expect(p.id).toBe(i));
+      });
+
+      it('has closed outlines', () => {
+        for (const p of def.pieces) {
+          const o = p.outline;
+          for (let i = 0; i < o.length; i++) {
+            const end = o[i][3];
+            const start = o[(i + 1) % o.length][0];
+            expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeLessThan(1e-6);
+          }
+        }
+      });
+
+      it('covers the whole image, each point in exactly one piece', () => {
+        const total = def.pieces.reduce((s, p) => s + polygonArea(flatten(p.outline, 40)), 0);
+        expect(Math.abs(total - params.width * params.height) / (params.width * params.height)).toBeLessThan(2e-3);
+        const polys = def.pieces.map((p) => flatten(p.outline, 24));
+        const rng = createRng(7);
+        let misses = 0;
+        for (let k = 0; k < 3000; k++) {
+          const q = { x: rng() * params.width, y: rng() * params.height };
+          if (polys.filter((poly) => pointInPolygon(q, poly)).length !== 1) misses++;
+        }
+        // A few points can fall right on a cut line.
+        expect(misses).toBeLessThan(6);
+      });
+
+      it('has symmetric neighbours, each sharing an edge walked the other way', () => {
+        for (const p of def.pieces) {
+          expect(p.neighbors.length).toBeGreaterThan(1);
+          for (const nb of p.neighbors) expect(def.pieces[nb].neighbors).toContain(p.id);
+        }
+      });
+
+      it('gives each piece a point inside it', () => {
+        for (const p of def.pieces) expect(pointInPolygon(p.inside, flatten(p.outline, 24))).toBe(true);
+      });
+
+      it('marks the border pieces', () => {
+        const border = def.pieces.filter((p) => isEdgePiece(p, def));
+        expect(border.length).toBeGreaterThan(10);
+        expect(border.length).toBeLessThan(def.pieces.length);
+      });
+
+      it('is deterministic', () => {
+        expect(generatePuzzle(params)).toEqual(def);
+      });
+
+      it('draws each cut once', () => {
+        const inner = def.pieces.reduce((n, p) => n + p.neighbors.length, 0) / 2;
+        expect(cutLines(def).length).toBeGreaterThan(inner);
+      });
+    });
+  }
+
+  it('gives free shapes that change with the seed', () => {
+    const a = generatePuzzle({ ...base, style: 'free' });
+    const b = generatePuzzle({ ...base, style: 'free', seed: 43 });
+    expect(a.pieces[5].outline).not.toEqual(b.pieces[5].outline);
   });
 });

@@ -1,7 +1,15 @@
 import { type Cubic, type Pt, type Rect, controlBounds, lineCubic, reverseEdge } from './geometry';
+import { cutCells, hexCount, hexRows, hexSites, relaxedSites } from './cells';
 import { createRng, type Rng } from './rng';
 
-export type CutStyle = 'classic' | 'tiles';
+/** classic: jigsaw on a grid; tiles: squares; free: irregular shapes; hex: honeycomb. */
+export type CutStyle = 'classic' | 'tiles' | 'free' | 'hex';
+
+/**
+ * How the puzzle is played. jigsaw: free pieces; mystery: the same without
+ * the model; sliding: tiles slid into the empty square; swap: tiles swapped two by two.
+ */
+export type GameMode = 'jigsaw' | 'mystery' | 'sliding' | 'swap';
 
 export interface PuzzleParams {
   /** Image size in pixels. */
@@ -17,6 +25,8 @@ export interface PuzzleParams {
   jitter?: number;
   /** Game option, not used by the cutting: pieces start turned and must be rotated. */
   rotation?: boolean;
+  /** Game mode (jigsaw when missing). Sliding and swap always cut squares. */
+  mode?: GameMode;
 }
 
 export interface PieceDef {
@@ -28,6 +38,10 @@ export interface PieceDef {
   /** Bounding box in image coordinates: its position is the piece's final spot. */
   bounds: Rect;
   neighbors: number[];
+  /** A point well inside the piece, in image coordinates (to grab it). */
+  inside: Pt;
+  /** On the border of the picture (set by every cut but the grid ones, which use row and col). */
+  border?: boolean;
 }
 
 export interface PuzzleDef {
@@ -35,6 +49,8 @@ export interface PuzzleDef {
   pieceWidth: number;
   pieceHeight: number;
   pieces: PieceDef[];
+  /** Every cut once, for cuts not on a grid (see cutLines). */
+  cuts?: Cubic[][];
 }
 
 /** Picks columns and rows for ~n near-square pieces on an image with the given width/height ratio. */
@@ -51,7 +67,7 @@ export function gridFor(n: number, ratio: number): { cols: number; rows: number 
  * control point of an edge mirrors the first one of the next edge, so the
  * line stays smooth at the corners.
  */
-function genLine(
+export function genLine(
   count: number,
   segLen: number,
   cross: number,
@@ -113,6 +129,18 @@ export function generatePuzzle(params: PuzzleParams): PuzzleDef {
   const ph = height / rows;
   const rng = createRng(seed);
 
+  if (style === 'free' || style === 'hex') {
+    const size = Math.sqrt(pw * ph);
+    const sites = style === 'hex' ? hexSites(width, height, cols) : relaxedSites(width, height, cols, rows, rng);
+    const { pieces, cuts } = cutCells(sites, width, height, style === 'hex' ? pw : size, {
+      seed: seed ^ 0x5bd1e995,
+      tabs: true,
+      tabSize: params.tabSize,
+      jitter: params.jitter,
+    });
+    return { params, pieceWidth: pw, pieceHeight: style === 'hex' ? height / hexRows(width, height, cols) : ph, pieces, cuts };
+  }
+
   // h[r][c]: inner horizontal edge below row r-1, left to right.
   // v[c][r]: inner vertical edge left of column c, top to bottom.
   const h: Cubic[][][] = [];
@@ -150,14 +178,20 @@ export function generatePuzzle(params: PuzzleParams): PuzzleDef {
       if (r < rows - 1) neighbors.push(id + cols);
       if (c > 0) neighbors.push(id - 1);
 
-      pieces.push({ id, row: r, col: c, outline, bounds: controlBounds(outline), neighbors });
+      pieces.push({ id, row: r, col: c, outline, bounds: controlBounds(outline), neighbors, inside: { x: x0 + pw / 2, y: y0 + ph / 2 } });
     }
   }
   return { params, pieceWidth: pw, pieceHeight: ph, pieces };
 }
 
+/** Number of pieces the parameters give (a honeycomb has a few more than cols × rows). */
+export function pieceTotal(p: Pick<PuzzleParams, 'width' | 'height' | 'cols' | 'rows' | 'style'>): number {
+  return p.style === 'hex' ? hexCount(p.cols, hexRows(p.width, p.height, p.cols)) : p.cols * p.rows;
+}
+
 /** Whether a piece is on the border (for the "edges" filter). */
 export function isEdgePiece(p: PieceDef, def: PuzzleDef): boolean {
+  if (p.border !== undefined) return p.border;
   return p.row === 0 || p.col === 0 || p.row === def.params.rows - 1 || p.col === def.params.cols - 1;
 }
 
@@ -166,6 +200,7 @@ export function isEdgePiece(p: PieceDef, def: PuzzleDef): boolean {
  * bottom borders. Used to draw the die line of a puzzle.
  */
 export function cutLines(def: PuzzleDef): Cubic[][] {
+  if (def.cuts) return def.cuts;
   const { cols, rows } = def.params;
   const lines: Cubic[][] = [];
   for (const p of def.pieces) {
