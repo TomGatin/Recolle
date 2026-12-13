@@ -1,6 +1,7 @@
-import { type CutStyle, type GameMode, gridFor, pieceTotal } from '../generator/puzzle';
+import { type CutStyle, type DensityGrid, type GameMode, gridFor, pieceTotal } from '../generator/puzzle';
 import { randomSeed } from '../generator/rng';
 import { type CropRect, loadImage, prepareImage } from '../image/process';
+import { detailGrid, detailMap, difficulty, samplePixels, suggestedPieces } from '../image/analyze';
 import { savePuzzle } from '../storage/db';
 import { $, html, type Screen } from './dom';
 import { currentBudget } from '../game/budget';
@@ -22,7 +23,13 @@ const STYLES: Array<{ label: string; value: CutStyle }> = [
   { label: 'Carrés', value: 'tiles' },
   { label: 'Formes libres', value: 'free' },
   { label: "Nid d'abeille", value: 'hex' },
+  { label: "Selon l'image", value: 'adaptive' },
 ];
+const SMALL: Array<{ label: string; value: DensityGrid['small'] }> = [
+  { label: 'Dans les détails', value: 'detail' },
+  { label: 'Dans les zones unies', value: 'flat' },
+];
+const LEVELS = ['très facile', 'facile', 'moyenne', 'difficile', 'très difficile'];
 const MODES: Array<{ label: string; value: GameMode; hint: string }> = [
   { label: 'Puzzle', value: 'jigsaw', hint: 'Les pièces sont mélangées sur la table : assemble-les.' },
   { label: 'Mystère', value: 'mystery', hint: "Un puzzle sans modèle : l'image reste cachée sur l'accueil jusqu'au bout." },
@@ -79,7 +86,9 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
         <div class="row"><span class="lbl">Cadre</span><div class="chips ratios"></div></div>
         <div class="row"><span class="lbl">Zoom</span><input class="zoom" type="range" min="30" max="100" value="100" /></div>
         <div class="row"><span class="lbl">Pièces</span><div class="chips counts"></div></div>
+        <p class="advice" aria-live="polite"></p>
         <div class="row cut-row"><span class="lbl">Découpe</span><div class="chips styles"></div></div>
+        <div class="row small-row" hidden><span class="lbl">Petites pièces</span><div class="chips small"></div></div>
         <div class="row rot-row"><span class="lbl">Pièces tournées</span><div class="chips rot"></div></div>
         <p class="rot-hint">Si oui, touche une pièce pour la tourner.</p>
         <button class="primary go" disabled>Chargement de la photo…</button>
@@ -97,6 +106,9 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
   let style: CutStyle = 'classic';
   let rotation = false;
   let mode: GameMode = 'jigsaw';
+  let small: DensityGrid['small'] = 'detail';
+  let analysis: { stars: number; grid: Omit<DensityGrid, 'small'> } | undefined;
+  let analyseTimer: number | undefined;
   let cx = 0,
     cy = 0;
   // Scale and offset of the photo as drawn in the canvas.
@@ -172,12 +184,37 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
     ctx.lineWidth = 3;
     ctx.strokeRect(rx, ry, rw, rh);
 
+    window.clearTimeout(analyseTimer);
+    analyseTimer = window.setTimeout(analyse, 150);
+
     go.disabled = false;
     if (mode === 'sliding') go.textContent = `Créer le taquin de ${cols} × ${rows} cases`;
     else {
       const total = pieceTotal({ width: c.w, height: c.h, cols, rows, style: isTiles(mode) ? 'tiles' : style });
       go.textContent = `Créer le puzzle de ${total} pièces`;
     }
+  };
+
+  /** Difficulty of the framed picture, and the piece count it suggests. */
+  const analyse = () => {
+    if (!img) return;
+    const c = crop();
+    const px = samplePixels(img, c);
+    const map = detailMap(px);
+    const { stars } = difficulty(map);
+    analysis = { stars, grid: detailGrid(map, px.width, px.height) };
+    const advice = $(el, '.advice');
+    if (isTiles(mode)) {
+      advice.textContent = '';
+      return;
+    }
+    const n = suggestedPieces(stars, COUNTS);
+    advice.replaceChildren();
+    const starsEl = document.createElement('span');
+    starsEl.className = 'stars';
+    starsEl.textContent = '★'.repeat(stars) + '☆'.repeat(5 - stars);
+    starsEl.setAttribute('aria-hidden', 'true');
+    advice.append(starsEl, ` Image ${LEVELS[stars - 1]} à assembler : ${n} pièces conseillées.`);
   };
 
   chips($(el, '.ratios'), RATIOS, null, (v) => ((ratio = v), draw()));
@@ -195,12 +232,18 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
     mode = m;
     $(el, '.mode-hint').textContent = MODES.find((x) => x.value === m)!.hint;
     for (const sel of ['.cut-row', '.rot-row', '.rot-hint']) $(el, sel).hidden = isTiles(m);
+    $(el, '.small-row').hidden = isTiles(m) || style !== 'adaptive';
     countChips();
     draw();
   };
   chips($(el, '.modes'), MODES, mode, setMode);
   setMode(mode);
-  chips($(el, '.styles'), STYLES, style, (v) => ((style = v), draw()));
+  chips($(el, '.styles'), STYLES, style, (v) => {
+    style = v;
+    $(el, '.small-row').hidden = v !== 'adaptive';
+    draw();
+  });
+  chips($(el, '.small'), SMALL, small, (v) => (small = v));
   chips(
     $(el, '.rot'),
     [
@@ -277,6 +320,9 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
     go.textContent = 'Préparation…';
     try {
       const { cols, rows } = grid();
+      // The adaptive cut needs the detail of this exact frame.
+      window.clearTimeout(analyseTimer);
+      analyse();
       const prepared = await prepareImage(img, crop());
       const id = crypto.randomUUID();
       const now = Date.now();
@@ -301,6 +347,7 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
           style: isTiles(mode) ? 'tiles' : style,
           rotation: isTiles(mode) ? false : rotation,
           mode,
+          density: !isTiles(mode) && style === 'adaptive' && analysis ? { ...analysis.grid, small } : undefined,
         },
         elapsedMs: 0,
         progress: 0,

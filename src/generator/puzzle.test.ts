@@ -92,9 +92,11 @@ describe('cutLines', () => {
 });
 
 describe('free and hex cuts', () => {
-  for (const style of ['free', 'hex'] as const) {
+  // Detail on the left third of the picture.
+  const density = { cols: 6, rows: 4, values: '990000'.repeat(4), small: 'detail' as const };
+  for (const style of ['free', 'hex', 'adaptive'] as const) {
     describe(style, () => {
-      const params: PuzzleParams = { ...base, style, cols: 10, rows: 8 };
+      const params: PuzzleParams = { ...base, style, cols: 10, rows: 8, density: style === 'adaptive' ? density : undefined };
       const def = generatePuzzle(params);
 
       it('has as many pieces as pieceTotal says', () => {
@@ -154,6 +156,16 @@ describe('free and hex cuts', () => {
       });
     });
   }
+
+  it('makes smaller pieces where the picture has detail, or the other way round', () => {
+    const meanArea = (small: 'detail' | 'flat', left: boolean) => {
+      const def = generatePuzzle({ ...base, style: 'adaptive', cols: 10, rows: 8, density: { ...density, small } });
+      const list = def.pieces.filter((p) => (p.inside.x < base.width / 3) === left);
+      return list.reduce((s, p) => s + polygonArea(flatten(p.outline, 20)), 0) / list.length;
+    };
+    expect(meanArea('detail', true) * 2).toBeLessThan(meanArea('detail', false));
+    expect(meanArea('flat', false) * 2).toBeLessThan(meanArea('flat', true));
+  });
 
   it('gives free shapes that change with the seed', () => {
     const a = generatePuzzle({ ...base, style: 'free' });

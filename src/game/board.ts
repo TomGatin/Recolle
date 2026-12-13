@@ -15,6 +15,25 @@ export interface BoardState {
   rot?: number[];
 }
 
+/**
+ * One move of a game, enough to play it again through the same logic:
+ * d: a group dropped with piece `id`'s corner at (x, y); u: a piece taken
+ * out of La boîte; s: a piece put in it; r: a piece turned; a: Tout ranger.
+ * `t` is the play time, in milliseconds.
+ */
+export type ReplayEvent =
+  | { t: number; m: 'd'; id: number; x: number; y: number; tol: number }
+  | { t: number; m: 'u'; id: number; x: number; y: number }
+  | { t: number; m: 's'; id: number; i: number }
+  | { t: number; m: 'r'; id: number }
+  | { t: number; m: 'a'; ids: number[] };
+
+export interface ReplayLog {
+  /** Where the pieces were when the game started. */
+  start: { pos: number[]; rot: number[]; tray: number[] };
+  events: ReplayEvent[];
+}
+
 export interface SnapResult {
   merged: number;
   locked: boolean;
@@ -29,18 +48,28 @@ export class Board {
   readonly state: BoardState;
   private members = new Map<number, number[]>();
   private traySet = new Set<number>();
+  /** When set, every move is written to the log (for the replay). */
+  recorder?: { log: ReplayLog; now: () => number };
 
   constructor(def: PuzzleDef, state?: BoardState) {
     this.def = def;
     const n = def.pieces.length;
-    this.state = state ?? {
+    this.state = {
       pos: def.pieces.flatMap((p) => [p.bounds.x, p.bounds.y]),
       group: def.pieces.map((p) => p.id),
       locked: new Array(n).fill(false),
     };
+    this.load(state ?? this.state);
+  }
+
+  /** Puts every piece as a saved state says (also used to rewind a replay). */
+  load(state: BoardState): void {
+    const n = this.def.pieces.length;
+    Object.assign(this.state, state);
     this.state.tray ??= [];
     this.state.rot ??= new Array(n).fill(0);
-    for (const id of this.state.tray) this.traySet.add(id);
+    this.traySet = new Set(this.state.tray);
+    this.members = new Map();
     for (let i = 0; i < n; i++) {
       const g = this.state.group[i];
       const list = this.members.get(g);
@@ -77,6 +106,16 @@ export class Board {
     return this.state.locked[id];
   }
 
+  /** Where the pieces are now, as the start of a replay log. */
+  snapshot(): ReplayLog['start'] {
+    return { pos: [...this.state.pos], rot: [...this.state.rot!], tray: [...this.state.tray!] };
+  }
+
+  private record(e: DistributiveOmit<ReplayEvent, 't'>) {
+    const r = this.recorder;
+    if (r) r.log.events.push({ ...e, t: Math.round(r.now()) } as ReplayEvent);
+  }
+
   /** Pieces in La boîte, in display order. */
   get tray(): readonly number[] {
     return this.state.tray!;
@@ -97,8 +136,10 @@ export class Board {
     const tray = this.state.tray!;
     const at = tray.indexOf(id);
     if (at >= 0) tray.splice(at, 1);
-    tray.splice(Math.max(0, Math.min(index, tray.length)), 0, id);
+    const at2 = Math.max(0, Math.min(index, tray.length));
+    tray.splice(at2, 0, id);
     this.traySet.add(id);
+    this.record({ m: 's', id, i: at2 });
     return true;
   }
 
@@ -110,6 +151,7 @@ export class Board {
     this.traySet.delete(id);
     this.state.pos[2 * id] = x;
     this.state.pos[2 * id + 1] = y;
+    this.record({ m: 'u', id, x: round(x), y: round(y) });
   }
 
   /** "Tout ranger": every loose piece on the table goes in La boîte, in a random order. */
@@ -119,7 +161,11 @@ export class Board {
       const j = Math.floor(rng() * (i + 1));
       [loose[i], loose[j]] = [loose[j], loose[i]];
     }
+    const recorder = this.recorder;
+    this.recorder = undefined;
     for (const id of loose) this.store(id);
+    this.recorder = recorder;
+    if (loose.length) this.record({ m: 'a', ids: loose });
     return loose.length;
   }
 
@@ -131,6 +177,7 @@ export class Board {
   rotate(id: number): boolean {
     if (!this.canStore(id)) return false;
     this.state.rot![id] = (this.state.rot![id] + 1) % 4;
+    this.record({ m: 'r', id });
     return true;
   }
 
@@ -227,6 +274,8 @@ export class Board {
   drop(gid: number, tol: number): { gid: number; result: SnapResult } {
     const result: SnapResult = { merged: 0, locked: false };
     const pieces = this.def.pieces;
+    const lead = this.membersOf(gid)[0];
+    this.record({ m: 'd', id: lead, x: this.x(lead), y: this.y(lead), tol });
     // A turned piece fits nowhere until it is upright again.
     if (this.membersOf(gid).some((id) => this.rot(id) !== 0)) return { gid, result };
     let changed = true;
@@ -264,5 +313,36 @@ export class Board {
       }
     }
     return { gid, result };
+  }
+}
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+const round = (v: number) => Math.round(v * 10) / 10;
+
+/**
+ * Plays one move of a log on a board (without recording it). Returns the
+ * pieces that may have changed place.
+ */
+export function applyEvent(board: Board, e: ReplayEvent): number[] {
+  switch (e.m) {
+    case 'd': {
+      const gid = board.groupOf(e.id);
+      board.moveGroup(gid, e.x - board.x(e.id), e.y - board.y(e.id));
+      const { gid: after } = board.drop(gid, e.tol);
+      return [...board.membersOf(after)];
+    }
+    case 'u':
+      board.unstore(e.id, e.x, e.y);
+      return [e.id];
+    case 's':
+      board.store(e.id, e.i);
+      return [e.id];
+    case 'r':
+      board.rotate(e.id);
+      return [e.id];
+    case 'a':
+      for (const id of e.ids) board.store(id);
+      return e.ids;
   }
 }

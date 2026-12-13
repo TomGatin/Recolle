@@ -1,9 +1,21 @@
 import { type Cubic, type Pt, type Rect, controlBounds, lineCubic, reverseEdge } from './geometry';
-import { cutCells, hexCount, hexRows, hexSites, relaxedSites } from './cells';
+import { cutCells, densitySites, hexCount, hexRows, hexSites, relaxedSites } from './cells';
 import { createRng, type Rng } from './rng';
 
-/** classic: jigsaw on a grid; tiles: squares; free: irregular shapes; hex: honeycomb. */
-export type CutStyle = 'classic' | 'tiles' | 'free' | 'hex';
+/**
+ * classic: jigsaw on a grid; tiles: squares; free: irregular shapes;
+ * hex: honeycomb; adaptive: irregular shapes sized by the picture's detail.
+ */
+export type CutStyle = 'classic' | 'tiles' | 'free' | 'hex' | 'adaptive';
+
+/** Detail of the picture on a coarse grid (digits 0 to 9), for the adaptive cut. */
+export interface DensityGrid {
+  cols: number;
+  rows: number;
+  values: string;
+  /** Where the small pieces go: in the detailed parts or in the plain ones. */
+  small: 'detail' | 'flat';
+}
 
 /**
  * How the puzzle is played. jigsaw: free pieces; mystery: the same without
@@ -25,6 +37,8 @@ export interface PuzzleParams {
   jitter?: number;
   /** Game option, not used by the cutting: pieces start turned and must be rotated. */
   rotation?: boolean;
+  /** Adaptive cut: where the picture has detail. */
+  density?: DensityGrid;
   /** Game mode (jigsaw when missing). Sliding and swap always cut squares. */
   mode?: GameMode;
 }
@@ -128,6 +142,19 @@ export function generatePuzzle(params: PuzzleParams): PuzzleDef {
   const pw = width / cols;
   const ph = height / rows;
   const rng = createRng(seed);
+
+  if (style === 'adaptive') {
+    const flat: DensityGrid = { cols: 1, rows: 1, values: '0', small: 'detail' };
+    const sites = densitySites(width, height, cols * rows, params.density ?? flat, rng);
+    const { pieces, cuts } = cutCells(sites, width, height, Math.sqrt(pw * ph), {
+      seed: seed ^ 0x5bd1e995,
+      tabs: true,
+      tabSize: params.tabSize,
+      jitter: params.jitter,
+      localSize: true,
+    });
+    return { params, pieceWidth: pw, pieceHeight: ph, pieces, cuts };
+  }
 
   if (style === 'free' || style === 'hex') {
     const size = Math.sqrt(pw * ph);

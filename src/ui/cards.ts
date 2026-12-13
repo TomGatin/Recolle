@@ -34,7 +34,8 @@ function fill(li: HTMLElement, { rec, thumb }: CardData, actions: CardActions): 
   li.querySelectorAll<HTMLImageElement>('img.thumb').forEach((img) => (img.src = thumb));
   li.querySelectorAll<HTMLElement>('.tile-photo').forEach((e) => (e.style.backgroundImage = `url("${thumb}")`));
   $(li, '.title').textContent = rec.title;
-  li.classList.toggle('mystery', rec.params.mode === 'mystery');
+  // Mystery puzzles and gifts keep their picture hidden until they are done.
+  li.classList.toggle('mystery', rec.params.mode === 'mystery' || rec.source === 'gift');
   li.classList.toggle('done', !!rec.completedAt);
   $(li, '.meta').textContent = status(rec);
   li.querySelectorAll<HTMLElement>('.count').forEach((e) => (e.textContent = String(pieceCount(rec))));

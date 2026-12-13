@@ -55,6 +55,56 @@ export function relaxedSites(width: number, height: number, cols: number, rows: 
   return sites;
 }
 
+/**
+ * Points spread by a density grid (digits 0 to 9, `cols` wide): k-means on
+ * many random points drawn from the density, so cells are small where the
+ * density is high. `small` says where the small pieces go.
+ */
+export function densitySites(
+  width: number,
+  height: number,
+  n: number,
+  density: { cols: number; rows: number; values: string; small: 'detail' | 'flat' },
+  rng: Rng,
+): Pt[] {
+  const { cols, rows, values } = density;
+  const weights = Array.from({ length: cols * rows }, (_, k) => {
+    const v = Number(values[k] ?? 0);
+    return 1 + 0.6 * (density.small === 'detail' ? v : 9 - v);
+  });
+  const cumulative: number[] = [];
+  let total = 0;
+  for (const w of weights) cumulative.push((total += w));
+  const draw = (): Pt => {
+    const r = rng() * total;
+    let lo = 0,
+      hi = cumulative.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cumulative[mid] < r) lo = mid + 1;
+      else hi = mid;
+    }
+    return { x: ((lo % cols) + rng()) * (width / cols), y: (Math.floor(lo / cols) + rng()) * (height / rows) };
+  };
+  const samples = Array.from({ length: 24 * n }, draw);
+  let sites = samples.slice(0, n);
+  for (let round = 0; round < 5; round++) {
+    const delaunay = Delaunay.from(sites, (p) => p.x, (p) => p.y);
+    const sx = new Float64Array(n);
+    const sy = new Float64Array(n);
+    const count = new Uint32Array(n);
+    let last = 0;
+    for (const q of samples) {
+      last = delaunay.find(q.x, q.y, last);
+      sx[last] += q.x;
+      sy[last] += q.y;
+      count[last]++;
+    }
+    sites = sites.map((s, i) => (count[i] ? { x: sx[i] / count[i], y: sy[i] / count[i] } : s));
+  }
+  return sites;
+}
+
 function centroid(poly: ArrayLike<[number, number]> & { length: number }): Pt {
   let a = 0,
     cx = 0,
@@ -101,7 +151,7 @@ export function cutCells(
   width: number,
   height: number,
   size: number,
-  opts: { seed: number; tabs: boolean; tabSize?: number; jitter?: number },
+  opts: { seed: number; tabs: boolean; tabSize?: number; jitter?: number; localSize?: boolean },
 ): CellCut {
   const rng = createRng(opts.seed);
   const t = opts.tabSize ?? 0.1;
@@ -133,6 +183,8 @@ export function cutCells(
   const neighbors = sites.map(() => new Set<number>());
   for (let i = 0; i < sites.length; i++) {
     const poly = polys[i];
+    // Pieces of different sizes: tabs follow the size of the piece.
+    const tabScale = opts.localSize ? Math.sqrt(Math.abs(polygonArea(poly))) : size;
     const outline: Cubic[] = [];
     let border = false;
     for (let k = 0; k < poly.length; k++) {
@@ -152,7 +204,7 @@ export function cutCells(
         neighbors[i].add(back.cell);
         neighbors[back.cell].add(i);
       } else {
-        const cubics = edgeCubics(a, b, size, opts.tabs, rng, t, j);
+        const cubics = edgeCubics(a, b, tabScale, opts.tabs, rng, t, j);
         edges.set(`${key(a)}>${key(b)}`, { cubics, cell: i });
         outline.push(...cubics);
         cuts.push(cubics);

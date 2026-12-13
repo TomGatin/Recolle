@@ -12,6 +12,8 @@ import type { Screen } from './ui/dom';
 import { homeScreen } from './ui/home';
 import { watchLayout } from './ui/layout';
 import { gameScreen } from './ui/game';
+import { replayScreen } from './ui/replay';
+import { openGift } from './gift/share';
 
 const root = document.getElementById('app')!;
 let current: Screen | undefined;
@@ -29,7 +31,7 @@ function show(screen: Screen) {
 function goHome() {
   show(
     homeScreen({
-      onNew: (file) => openCreate(file),
+      onNew: (file) => openFile(file),
       onOpen: openPlay,
       onAppearance: openAppearance,
       onLibrary: openLibrary,
@@ -60,6 +62,13 @@ function openCreate(file: File, origin?: PictureOrigin) {
       origin,
     ),
   );
+}
+
+/** A picture to make a puzzle of, or a gift card that already holds one. */
+async function openFile(file: File) {
+  const gift = await openGift(file).catch(() => undefined);
+  if (gift) openPlay(gift);
+  else openCreate(file);
 }
 
 function openLibrary(catalog: Catalog) {
@@ -93,6 +102,10 @@ async function takeSharedImage(): Promise<File | undefined> {
 const playActions = {
   onBack: back,
   onReload: (id: string) => show(gameScreen(id, playActions)),
+  onWatch: (id: string) => {
+    history.replaceState({ screen: 'replay' }, '');
+    show(replayScreen(id, { onBack: back }));
+  },
 };
 
 function openAppearance() {
@@ -113,6 +126,6 @@ watchLayout();
 loadTheme()
   .finally(goHome)
   .then(takeSharedImage)
-  .then((file) => file && openCreate(file))
+  .then((file) => file && openFile(file))
   .catch(() => {});
 requestPersistence();
