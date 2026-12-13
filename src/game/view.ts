@@ -366,21 +366,23 @@ export class GameView {
       return { sp, x: sp.x, y: sp.y };
     });
     const size = this.pieceSize();
-    const sparks = Array.from({ length: placed ? 14 : 9 }, (_, i) => {
-      const g = new Graphics().circle(0, 0, size * 0.035).fill({ color: placed ? 0xfff2b0 : 0xffffff });
+    // Kept small: it rewards a join without covering the picture.
+    const count = placed ? 10 : 7;
+    const sparks = Array.from({ length: count }, (_, i) => {
+      const g = new Graphics().circle(0, 0, size * 0.026).fill({ color: placed ? 0xfff2b0 : 0xffffff });
       g.blendMode = 'add';
-      const a = (i / (placed ? 14 : 9)) * Math.PI * 2 + Math.random() * 0.5;
-      const r0 = Math.min(x1 - x0, y1 - y0) * 0.35;
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+      const r0 = Math.min(Math.min(x1 - x0, y1 - y0) * 0.3, size * 0.45);
       g.position.set((x0 + x1) / 2 + Math.cos(a) * r0, (y0 + y1) / 2 + Math.sin(a) * r0);
       this.fxLayer.addChild(g);
       return { g, dx: Math.cos(a), dy: Math.sin(a) };
     });
     const t0 = performance.now();
-    const dur = 420;
+    const dur = 360;
     this.animate((now) => {
       const k = Math.min(1, (now - t0) / dur);
       const b = k < 0.45 ? Math.sin((k / 0.45) * Math.PI) : 0;
-      const z = 1 + 0.05 * b;
+      const z = 1 + 0.037 * b;
       for (const { sp, x, y } of bounce) {
         // Picked up again meanwhile: the drag owns it now.
         if (sp.parent === this.floatWorld || sp.parent === this.trayContent) continue;
@@ -388,8 +390,8 @@ export class GameView {
         sp.position.set(gx + (x - gx) * z, gy + (y - gy) * z);
       }
       for (const sp of sparks) {
-        sp.g.x += sp.dx * size * 0.012 * (1 - k);
-        sp.g.y += sp.dy * size * 0.012 * (1 - k);
+        sp.g.x += sp.dx * size * 0.009 * (1 - k);
+        sp.g.y += sp.dy * size * 0.009 * (1 - k);
         sp.g.alpha = 1 - k;
         sp.g.scale.set(1 - 0.6 * k);
       }
