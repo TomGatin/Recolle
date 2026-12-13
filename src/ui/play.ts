@@ -1,0 +1,169 @@
+import { Board } from '../game/board';
+import { GameView } from '../game/view';
+import { generatePuzzle } from '../generator/puzzle';
+import { createRng, randomSeed } from '../generator/rng';
+import { getPuzzle, savePuzzle, type PuzzleRecord } from '../storage/db';
+import { $, formatDuration, html, type Screen } from './dom';
+
+export interface PlayActions {
+  onBack(): void;
+  /** Reload the screen (after "Replay"). */
+  onReload(id: string): void;
+}
+
+export function playScreen(id: string, actions: PlayActions): Screen {
+  const el = html(`
+    <div class="screen play">
+      <header class="top">
+        <button class="icon back" aria-label="Retour">←</button>
+        <div class="stats"><span class="progress">0 %</span><span class="timer">0:00</span></div>
+        <button class="tool ghost" aria-pressed="false" title="Afficher le modèle">Modèle</button>
+        <button class="tool fit" title="Tout voir">Cadrer</button>
+      </header>
+      <div class="stage"></div>
+      <div class="loading"><div class="spinner"></div><span>Découpage des pièces…</span></div>
+      <div class="win" hidden>
+        <div class="win-card">
+          <h2>Bravo !</h2>
+          <p class="win-text"></p>
+          <button class="primary replay">Rejouer (nouvelle découpe)</button>
+          <button class="secondary home">Accueil</button>
+        </div>
+      </div>
+    </div>`);
+
+  let rec: PuzzleRecord | undefined;
+  let board: Board | undefined;
+  let view: GameView | undefined;
+  let destroyed = false;
+  let activeSince: number | undefined;
+  let saveTimer: number | undefined;
+
+  const elapsed = () => (rec?.elapsedMs ?? 0) + (activeSince !== undefined ? performance.now() - activeSince : 0);
+
+  const pause = () => {
+    if (rec && activeSince !== undefined) {
+      rec.elapsedMs = elapsed();
+      activeSince = undefined;
+    }
+  };
+  const resume = () => {
+    if (rec && !rec.completedAt && activeSince === undefined && !document.hidden) activeSince = performance.now();
+  };
+
+  const updateStats = () => {
+    if (!board) return;
+    $(el, '.progress').textContent = `${Math.round(board.progress() * 100)} %`;
+    $(el, '.timer').textContent = formatDuration(elapsed());
+  };
+  const tick = window.setInterval(updateStats, 1000);
+
+  const saveNow = async () => {
+    window.clearTimeout(saveTimer);
+    saveTimer = undefined;
+    if (!rec || !board) return;
+    rec.state = board.state;
+    rec.progress = board.progress();
+    rec.elapsedMs = elapsed();
+    rec.updatedAt = Date.now();
+    await savePuzzle(rec);
+  };
+  const saveSoon = () => {
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(saveNow, 600);
+  };
+
+  const onVisibility = () => {
+    if (document.hidden) {
+      pause();
+      saveNow();
+    } else resume();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('pagehide', saveNow);
+
+  const showWin = () => {
+    if (!rec || !board) return;
+    $(el, '.win-text').textContent = `${board.pieceCount} pièces assemblées en ${formatDuration(rec.elapsedMs)}.`;
+    $(el, '.win').hidden = false;
+  };
+
+  const ghostBtn = $(el, '.ghost');
+  ghostBtn.addEventListener('click', () => {
+    const on = ghostBtn.getAttribute('aria-pressed') !== 'true';
+    ghostBtn.setAttribute('aria-pressed', String(on));
+    view?.setGhost(on);
+  });
+  $(el, '.fit').addEventListener('click', () => view?.fitView());
+  $(el, '.back').addEventListener('click', () => actions.onBack());
+  $(el, '.home').addEventListener('click', () => actions.onBack());
+  $(el, '.replay').addEventListener('click', async () => {
+    if (!rec) return;
+    rec.params = { ...rec.params, seed: randomSeed() };
+    rec.state = undefined;
+    rec.elapsedMs = 0;
+    rec.progress = 0;
+    rec.completedAt = undefined;
+    rec.updatedAt = Date.now();
+    await savePuzzle(rec);
+    actions.onReload(rec.id);
+  });
+
+  (async () => {
+    rec = await getPuzzle(id);
+    if (!rec || destroyed) return;
+    const bitmap = await createImageBitmap(rec.image);
+    const def = generatePuzzle(rec.params);
+    board = new Board(def, rec.state);
+    const stage = $(el, '.stage');
+    if (!rec.state) {
+      const aspect = stage.clientWidth / Math.max(1, stage.clientHeight) || 1;
+      board.scatter(createRng(rec.params.seed ^ 0x9e3779b9), aspect);
+    }
+    const label = $(el, '.loading span');
+    const v = await GameView.create(
+      stage,
+      board,
+      bitmap,
+      {
+        onChange: () => {
+          updateStats();
+          saveSoon();
+        },
+        onComplete: () => {
+          pause();
+          rec!.completedAt = Date.now();
+          saveNow();
+          updateStats();
+          showWin();
+        },
+      },
+      (f) => (label.textContent = `Découpage des pièces… ${Math.round(f * 100)} %`),
+    );
+    bitmap.close();
+    if (destroyed) {
+      v.destroy();
+      return;
+    }
+    view = v;
+    // Test hook: opening the app with ?debug exposes the board and the view.
+    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { recolle: { board, view: v } });
+    $(el, '.loading').hidden = true;
+    resume();
+    updateStats();
+    if (rec.completedAt) showWin();
+  })();
+
+  return {
+    el,
+    destroy: () => {
+      destroyed = true;
+      pause();
+      saveNow();
+      window.clearInterval(tick);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', saveNow);
+      view?.destroy();
+    },
+  };
+}
