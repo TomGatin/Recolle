@@ -353,49 +353,237 @@ button {
 }
 .card {
   position: relative;
+  min-width: 0;
 }
 .card .open {
-  width: 100%;
+  all: unset;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  text-align: left;
-  border: none;
-  padding: 0 0 12px;
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--surface-text);
-  box-shadow: var(--card-shadow);
-  overflow: hidden;
-}
-.card img {
   width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  display: block;
-  margin-bottom: 8px;
+  cursor: pointer;
 }
-.card .title,
-.card .meta {
-  padding: 0 10px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.card .open:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
 }
 .card .title {
   font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .card .meta {
-  color: var(--surface-muted);
   font-size: 0.85rem;
+}
+.card .bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.12);
+}
+.card .bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--press);
 }
 .card .del {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 8px;
+  left: 8px;
+  --touch: 40px;
   --icon-bg: rgba(255, 255, 255, 0.92);
   --icon-text: #1d2b26;
   --icon-border: none;
-  --icon-shadow: none;
+  --icon-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  --icon-radius: 50%;
+}
+
+/* Carton: a box lid. */
+.card-carton .open {
+  background: var(--surface);
+  color: var(--surface-text);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--card-shadow);
+}
+.card-carton .lid {
+  position: relative;
+  display: block;
+}
+.card-carton img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.card-carton .sticker {
+  position: absolute;
+  right: 10px;
+  bottom: -14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 800;
+  transform: rotate(-12deg);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.card-carton .info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 14px;
+}
+.card-carton .pieces {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--surface-muted);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.card-carton .count {
+  font-size: 2.6rem;
+  color: var(--surface-text);
+}
+.card-carton .meta {
+  color: var(--surface-muted);
+}
+.card-carton .bar i {
+  background: var(--surface-text);
+}
+
+/* Labo photo: a print on its mat, crop marks and die line. */
+.card-labo .open {
+  gap: 6px;
+  color: var(--text);
+}
+.card-labo .print {
+  position: relative;
+  display: block;
+  margin: 10px 10px 4px;
+  padding: 8px;
+  background: #fff;
+  box-shadow: var(--card-shadow);
+}
+.card-labo .marks {
+  position: absolute;
+  inset: -10px;
+  pointer-events: none;
+  --m: linear-gradient(var(--text), var(--text));
+  background:
+    var(--m) left 0 top 10px / 9px 1px no-repeat,
+    var(--m) right 0 top 10px / 9px 1px no-repeat,
+    var(--m) left 0 bottom 10px / 9px 1px no-repeat,
+    var(--m) right 0 bottom 10px / 9px 1px no-repeat,
+    var(--m) left 10px top 0 / 1px 9px no-repeat,
+    var(--m) right 10px top 0 / 1px 9px no-repeat,
+    var(--m) left 10px bottom 0 / 1px 9px no-repeat,
+    var(--m) right 10px bottom 0 / 1px 9px no-repeat;
+}
+.card-labo .photo {
+  position: relative;
+  display: block;
+}
+.card-labo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.card-labo .dieline {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.card-labo .dieline path {
+  fill: none;
+  stroke: #d6006f;
+  stroke-width: 1;
+  opacity: 0.9;
+}
+.card-labo .title,
+.card-labo .meta,
+.card-labo .bar {
+  margin: 0 10px;
+}
+.card-labo .meta {
+  color: var(--muted);
+}
+.card-labo .bar {
+  height: 2px;
+  border-radius: 0;
+}
+.card-labo .del {
+  top: 22px;
+  left: 22px;
+  --icon-radius: 0;
+}
+.grid[data-variant='labo'] {
+  align-items: start;
+}
+
+/* Bois peint: the cards of a section interlock like one wooden puzzle. */
+.grid[data-variant='bois'] {
+  gap: 0;
+  padding-bottom: 6px;
+}
+.card-bois {
+  aspect-ratio: 1;
+}
+.card-bois .clip-defs {
+  position: absolute;
+}
+.card-bois .open {
+  position: absolute;
+  inset: 0;
+}
+.card-bois .tile {
+  position: absolute;
+  display: block;
+  transform: scale(0.965);
+  filter: drop-shadow(0 5px 0 #0f1d5c);
+}
+.card-bois .tile-photo {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.card-bois .label {
+  position: absolute;
+  top: 9%;
+  left: 7%;
+  max-width: 74%;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f1d5c;
+}
+.card-bois.next .label {
+  left: 17%;
+}
+.card-bois .meta {
+  font-weight: 500;
+}
+.card-bois .del {
+  top: auto;
+  left: auto;
+  right: 15%;
+  bottom: 15%;
+}
+.card-bois .open:focus-visible {
+  outline-offset: -6px;
 }
 
 /* Install help, shown on the home screen until the app is installed. */
@@ -436,6 +624,33 @@ button {
 }
 
 /* ---------------------------------------------------------------- create */
+
+.create-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* Landscape tablet: the photo on the left, the settings on the right. */
+[data-layout='tablet-landscape'] .create-body {
+  flex-direction: row;
+}
+[data-layout='tablet-landscape'] .opts {
+  width: 440px;
+  overflow-y: auto;
+  justify-content: center;
+  gap: 18px;
+}
+[data-layout='tablet-landscape'] .opts .row {
+  flex-direction: column;
+  align-items: stretch;
+}
+[data-layout='tablet-landscape'] .opts .chips {
+  flex-wrap: wrap;
+}
+[data-layout='tablet-portrait'] .opts .chips {
+  flex-wrap: wrap;
+}
 
 .crop-area {
   position: relative;
@@ -612,8 +827,14 @@ button {
   pointer-events: none;
   z-index: 3;
 }
+/* On a landscape tablet the card sits over the side panel, so the finished
+   picture stays in view. */
 [data-layout='tablet-landscape'] .win {
-  align-items: center;
+  justify-content: flex-end;
+  background: linear-gradient(90deg, transparent 55%, #0006);
+}
+[data-layout='tablet-landscape'] .win-card {
+  width: calc(var(--panel) + 40px);
 }
 .win-card {
   pointer-events: auto;
@@ -634,8 +855,32 @@ button {
   font-size: 2.6rem;
 }
 .win-card p {
+  margin: 0;
+}
+/* The sentence is for screen readers; the big numbers say it visually. */
+.win-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.win-stats {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin: 4px 0 10px;
   color: var(--surface-muted);
-  margin: 0 0 8px;
+  font-weight: 600;
+}
+.win-stats span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.win-stats b {
+  font-size: 3rem;
+  color: var(--surface-text);
 }
 @keyframes pop {
   from {
