@@ -25,12 +25,12 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 - The end of a game: the finished picture fades in over the pieces and a gleam sweeps it, two ribbon cannons fire streamers and confetti in the picture's colours and a music-box chime plays; then the game plays again sped up (5 to 10 seconds) on the table, then Bravo. **Passer**, or a touch anywhere, goes straight to Bravo. With the system's "reduce motion", only the fade remains.
 - Joining pieces gives feedback: the group bounces, sparks fly, a soft wooden knock plays (brighter when a piece reaches its place). Sounds are made on the fly with Web Audio (no files) and can be turned off in Apparence.
 - **Revoir la partie**: every move is recorded; after the win the game plays again sped up (8 to 40 seconds), and can be saved as a video (WebM, shared or downloaded).
-- **Offrir**: a puzzle can be given. It leaves as a PNG picture (the blurred photo with "Un puzzle pour toi"), with the puzzle hidden inside it in private PNG chunks, plus an optional name and message shown at the end. Android only shares pictures, videos and documents between apps, so a picture can travel by message or e-mail. The person who gets it opens it with "Share → Recolle" or with "Nouveau puzzle": the puzzle starts straight away, its card stays blurred until it is done. Messaging apps that recompress photos remove the hidden puzzle, so the card asks to send it as a file.
+- **Offrir**: a puzzle can be given. It leaves as a one-page **PDF**: the blurred photo with "Un puzzle pour toi" and how to open it, with the puzzle attached to the PDF as an embedded file (a tiny PNG carrying the picture and settings in private chunks), plus an optional name and message shown at the end. Messaging apps (WhatsApp, Teams) recompress pictures and would erase a hidden puzzle, but pass a PDF on untouched; Android's share sheet accepts PDFs. The person who gets it opens it with "Share → Recolle" or with "Nouveau puzzle": the puzzle starts straight away, its card stays blurred until it is done. PNG gift cards from the first version still open.
 - Tools: **Modèle** shows the picture on the board with an opacity slider, **Bords** keeps only the edge pieces in La boîte, **Tout voir** fits the whole table on screen.
 - Two hands at once on a tablet: each finger on a piece drags it; two fingers on the empty table zoom.
 - Optional rotation, chosen when creating a puzzle: pieces start turned and a tap turns them; a piece only snaps once upright.
 - The screen stays on during a game (Wake Lock).
-- Big puzzles stay smooth: pieces are cut in a background worker into a few shared textures, sized to the device's screen; pieces off screen are skipped and placed pieces are drawn as one picture. Open the app with `?debug` to see a frame counter.
+- Big puzzles stay smooth: pieces are cut in a background worker into a few shared textures, sized to the device's screen (phones get smaller pages and fewer pixels, to stay within their memory); a worker that stops answering for 20 s is replaced by cutting on the page, and a puzzle that cannot be prepared says so with "Réessayer" instead of loading forever; pieces off screen are skipped and placed pieces are drawn as one picture. Open the app with `?debug` to see a frame counter.
 - Three looks, switchable in **Apparence**: Carton (default), Labo photo and Bois peint. They share every screen; the game table changes with them, even mid-game.
 - Three layouts: tablet landscape (side panel), tablet portrait and phone (bottom bar).
 - Guided install: a banner offers one-tap install on Android and shows the steps on iPhone.
@@ -95,7 +95,7 @@ Once installed, the app works without a network connection.
 | `src/image/analyze.ts` | Picture analysis on a 160 px copy: Sobel detail map, coarse detail grid for the adaptive cut, k-means palette, colour of each piece, difficulty and colour names. |
 | `src/fx/` | Sounds synthesised with Web Audio (`sound.ts`) and ribbon cannons with confetti (`confetti.ts`, physics tested apart from drawing). |
 | `src/game/player.ts` | Plays a recorded game again (shared by the end of a game and Revoir la partie). |
-| `src/gift/` | Gift cards: PNG chunks (`png.ts`), packing and checking a gift (`gift.ts`), drawing and opening one (`share.ts`). |
+| `src/gift/` | Gifts: PNG chunks (`png.ts`), packing and checking a gift (`gift.ts`), the hand-written one-page PDF with an attachment (`pdf.ts`), drawing and opening one (`share.ts`). |
 | `src/game/budget.ts` | Texture budget and largest piece count, from the device's screen and memory. |
 | `src/game/board.ts` | Pure logic: positions, groups of joined pieces, snapping, win detection, La boîte and rotation; records every move for the replay (`applyEvent` plays one again). |
 | `src/game/view.ts`, `textures.ts`, `atlas.ts`, `cutter.ts` | PixiJS (WebGL) rendering and gestures. One canvas covers the table and La boîte, so a piece moves between them in one drag; several fingers drag several pieces; pan and pinch on the empty table. Shadows and the board are drawn from the theme. Pieces are packed in texture pages (`atlas.ts`) and drawn in a worker (`cutter.worker.ts`). |
@@ -104,7 +104,7 @@ Once installed, the app works without a network connection.
 | `src/image/` | Photo import (EXIF orientation), cropping, downscaling to 4096 px at most. |
 | `src/library/` | Library themes, catalog reading and checks, puzzle of the day (date, plan, days in a row), downloads and offline pictures. |
 | `scripts/` | The catalog builder and its sources (run in CI). |
-| `public/share-target.js` | Service worker part receiving pictures shared from other apps. |
+| `public/share-target.js` | Service worker part receiving pictures and gift PDFs shared from other apps. |
 | `src/storage/` | IndexedDB (Dexie): puzzles (with their credit) and settings. |
 | `src/ui/` | Screens (home, library, create, game, taquin and swap in `tiles.ts`, replay, Apparence), the gift dialog, puzzle cards per theme, screen formats (`layout.ts`, sets `data-layout`), keeping the screen on (`wakelock.ts`). |
 | `e2e/` | Playwright tests, run on the three screen formats. |
