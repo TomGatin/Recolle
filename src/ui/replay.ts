@@ -7,6 +7,7 @@ import { getPuzzle, type PuzzleRecord } from '../storage/db';
 import { currentTheme } from '../theme';
 import { $, html, type Screen } from './dom';
 import { ICONS } from './icons';
+import { showLoadingFailed } from './failed';
 
 export interface ReplayActions {
   onBack(): void;
@@ -132,7 +133,9 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
     $(el, '.loading').hidden = true;
     // Pieces in La boîte are not shown: the film is about the table.
     setPlaying(true);
-  })();
+  })().catch((err) => {
+    if (!destroyed) showLoadingFailed($(el, '.loading'), err, { retry: () => location.reload(), back: () => actions.onBack() });
+  });
 
   return {
     el,

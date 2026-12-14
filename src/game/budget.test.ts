@@ -11,7 +11,7 @@ describe('deviceBudget', () => {
     const phone = deviceBudget({ width: 390, height: 844, devicePixelRatio: 1 });
     const tablet = deviceBudget({ width: 1280, height: 800, devicePixelRatio: 2 });
     expect(tablet.texturePixels).toBeGreaterThan(phone.texturePixels);
-    expect(phone.texturePixels).toBeGreaterThanOrEqual(12_000_000);
+    expect(phone.texturePixels).toBe(12_000_000);
     expect(tablet.texturePixels).toBeLessThanOrEqual(32_000_000);
   });
 
@@ -19,6 +19,13 @@ describe('deviceBudget', () => {
     const b = deviceBudget({ width: 1280, height: 800, devicePixelRatio: 2, memoryGb: 2 });
     expect(b.maxPieces).toBe(1000);
     expect(b.texturePixels).toBe(12_000_000);
+  });
+
+  it('gives phones smaller atlas pages and fewer texture pixels', () => {
+    const phone = deviceBudget({ width: 390, height: 844, devicePixelRatio: 3 });
+    expect(phone.pageSide).toBe(2048);
+    expect(phone.texturePixels).toBe(12_000_000);
+    expect(deviceBudget({ width: 1280, height: 800, devicePixelRatio: 2 }).pageSide).toBe(4096);
   });
 
   it('keeps piece textures between 256 and 1024 pixels', () => {

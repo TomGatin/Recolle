@@ -3,7 +3,7 @@ import type { PieceDef, PuzzleDef } from '../generator/puzzle';
 import { packShelves, type AtlasLayout, type Size } from './atlas';
 import type { Budget } from './budget';
 
-/** Side of an atlas page: every GPU the app targets handles 4096. */
+/** Largest side of an atlas page: every GPU the app targets handles 4096. */
 export const ATLAS_PAGE = 4096;
 
 /** A 2D context from a page canvas or from an OffscreenCanvas in a worker. */
@@ -20,7 +20,7 @@ export interface PieceAtlas {
 }
 
 /** Chooses the texture scale from the device's budget and packs the pieces in pages. */
-export function planAtlas(def: PuzzleDef, budget: Pick<Budget, 'texturePixels' | 'pieceMaxPx'>): PieceAtlas {
+export function planAtlas(def: PuzzleDef, budget: Pick<Budget, 'texturePixels' | 'pieceMaxPx'> & { pageSide?: number }): PieceAtlas {
   const pad = 0.03 * Math.min(def.pieceWidth, def.pieceHeight);
   let area = 0;
   for (const p of def.pieces) area += (p.bounds.w + 2 * pad) * (p.bounds.h + 2 * pad);
@@ -33,7 +33,7 @@ export function planAtlas(def: PuzzleDef, budget: Pick<Budget, 'texturePixels' |
     w: Math.max(1, Math.ceil((p.bounds.w + 2 * pad) * scale)),
     h: Math.max(1, Math.ceil((p.bounds.h + 2 * pad) * scale)),
   }));
-  return { scale, pad, sizes, layout: packShelves(sizes, ATLAS_PAGE) };
+  return { scale, pad, sizes, layout: packShelves(sizes, Math.min(ATLAS_PAGE, budget.pageSide ?? ATLAS_PAGE)) };
 }
 
 /**

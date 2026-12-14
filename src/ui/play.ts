@@ -14,6 +14,7 @@ import { giftControls, giftWords } from './gift';
 import { onLayoutChange } from './layout';
 import { keepScreenOn } from './wakelock';
 import { creditLine } from './credit';
+import { showLoadingFailed } from './failed';
 import { currentBudget } from '../game/budget';
 import { colourName, palette, pieceColours, samplePixels, type Rgb } from '../image/analyze';
 
@@ -356,7 +357,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       void v.reveal(true);
       showWin();
     }
-  })();
+  })().catch((err) => {
+    if (destroyed) return;
+    showLoadingFailed($(el, '.loading'), err, { retry: () => actions.onReload(id), back: () => actions.onBack() });
+  });
 
   return {
     el,

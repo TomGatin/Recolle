@@ -1663,3 +1663,34 @@ button.new-btn {
     left: 120%;
   }
 }
+
+/* Loading that failed: what happened, and two ways out. */
+.loading.failed {
+  padding: var(--pad);
+  text-align: center;
+}
+.failed-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  max-width: 32ch;
+}
+.failed-hint {
+  margin: 0;
+  max-width: 40ch;
+}
+.failed-actions {
+  display: flex;
+  gap: 10px;
+}
+.failed-actions button {
+  width: auto;
+  min-width: 140px;
+}
+.failed-detail {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.75;
+  max-width: 50ch;
+  overflow-wrap: anywhere;
+}
