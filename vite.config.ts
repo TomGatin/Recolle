@@ -26,7 +26,8 @@ export default defineConfig({
           action: './share-target',
           method: 'POST',
           enctype: 'multipart/form-data',
-          params: { files: [{ name: 'image', accept: ['image/*'] }] },
+          // Pictures, and the PDF of a puzzle received as a gift.
+          params: { files: [{ name: 'image', accept: ['image/*', 'application/pdf', '.pdf'] }] },
         },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

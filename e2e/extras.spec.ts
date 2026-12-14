@@ -43,7 +43,7 @@ test('a finished game can be watched again', async ({ page }) => {
   await expect(page.locator('.replay-bar i')).toHaveAttribute('style', /width: 100%/);
 });
 
-test('a puzzle can be given as a picture and opened by the person who gets it', async ({ page }) => {
+test('a puzzle can be given as a PDF and opened by the person who gets it', async ({ page }) => {
   // No share sheet here: the gift is downloaded instead.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'canShare', { value: undefined });
@@ -54,14 +54,17 @@ test('a puzzle can be given as a picture and opened by the person who gets it', 
   await page.getByLabel(/Un message/).fill('Joyeux anniversaire !');
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Envoyer' }).click();
-  const file = await (await download).path();
+  const got = await download;
+  expect(got.suggestedFilename()).toBe('Un puzzle pour toi.pdf');
+  const file = await got.path();
+  expect(readFileSync(file!).subarray(0, 5).toString()).toBe('%PDF-');
   await expect(page.locator('.gift-note')).toContainText('téléchargements');
 
   // Someone else opens it: the puzzle starts straight away, with its words for the end.
   await page.goto('./?debug');
   await page.evaluate(() => indexedDB.deleteDatabase('recolle'));
   await page.reload();
-  await page.locator('input[type=file]').setInputFiles({ name: 'Un puzzle pour toi.png', mimeType: 'image/png', buffer: readFileSync(file!) });
+  await page.locator('input[type=file]').setInputFiles({ name: 'Un puzzle pour toi.pdf', mimeType: 'application/pdf', buffer: readFileSync(file!) });
   await waitForGame(page);
   await expect(page.locator('.win-gift blockquote')).toHaveText('Joyeux anniversaire !');
   await expect(page.locator('.win-gift figcaption')).toHaveText('Tom');

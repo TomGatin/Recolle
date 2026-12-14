@@ -1,11 +1,12 @@
 import { pieceTotal } from '../generator/puzzle';
 import { savePuzzle, type PuzzleRecord } from '../storage/db';
 import { packGift, unpackGift } from './gift';
+import { giftPayload, isPdf, makeGiftPdf } from './pdf';
 
 const APP_URL = 'tomgatin.github.io/Recolle';
 
 /** The gift card: the picture blurred, so the surprise stays whole, and a few words. */
-async function drawCard(rec: PuzzleRecord, from?: string): Promise<Uint8Array> {
+async function drawCard(rec: PuzzleRecord, from?: string): Promise<{ jpeg: Uint8Array; width: number; height: number }> {
   const bitmap = await createImageBitmap(rec.image);
   const w = 1080;
   const h = Math.round(Math.min(1.4, Math.max(0.7, bitmap.height / bitmap.width)) * w);
@@ -29,22 +30,41 @@ async function drawCard(rec: PuzzleRecord, from?: string): Promise<Uint8Array> {
   const count = pieceTotal(rec.params);
   ctx.fillText(from ? `de la part de ${from}, ${count} pièces` : `${count} pièces`, w / 2, h / 2 + 40, w - 80);
   ctx.font = `500 30px ${font}`;
-  ctx.fillText('Pour l’ouvrir : Partager, puis Recolle', w / 2, h - 110, w - 80);
-  ctx.fillText(APP_URL, w / 2, h - 64, w - 80);
-  const blob = await new Promise<Blob>((ok, ko) => canvas.toBlob((b) => (b ? ok(b) : ko(new Error('PNG'))), 'image/png'));
+  ctx.fillText('Pour l’ouvrir : appuie longuement sur ce document,', w / 2, h - 170, w - 80);
+  ctx.fillText('puis Partager, puis Recolle.', w / 2, h - 128, w - 80);
+  ctx.fillText(`Pas encore Recolle ? ${APP_URL}`, w / 2, h - 64, w - 80);
+  const blob = await new Promise<Blob>((ok, ko) => canvas.toBlob((b) => (b ? ok(b) : ko(new Error('JPEG'))), 'image/jpeg', 0.88));
+  return { jpeg: new Uint8Array(await blob.arrayBuffer()), width: w, height: h };
+}
+
+/** The smallest PNG, to carry the puzzle's chunks inside the PDF. */
+async function blankPng(): Promise<Uint8Array> {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1;
+  const blob = await new Promise<Blob>((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error('PNG'))), 'image/png'));
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-/** A picture file that carries the puzzle, ready to send. */
+/**
+ * A PDF that carries the puzzle, ready to send: messaging apps pass a PDF
+ * on untouched, as a document, while they recompress pictures.
+ */
 export async function giftFile(rec: PuzzleRecord, message?: string, from?: string): Promise<File> {
   const card = await drawCard(rec, from);
   const image = new Uint8Array(await rec.image.arrayBuffer());
-  const bytes = packGift(
-    card,
+  const payload = packGift(
+    await blankPng(),
     { v: 1, title: rec.title, params: { ...rec.params }, message, from, credit: rec.credit },
     image,
   );
-  return new File([bytes as BlobPart], 'Un puzzle pour toi.png', { type: 'image/png' });
+  const pdf = makeGiftPdf(card.jpeg, card.width, card.height, payload);
+  return new File([pdf as BlobPart], 'Un puzzle pour toi.pdf', { type: 'application/pdf' });
+}
+
+/** True for a PDF, whatever the app that passed it called it. */
+export async function looksLikePdf(file: Blob & { name?: string }): Promise<boolean> {
+  if (file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf')) return true;
+  return isPdf(new Uint8Array(await file.slice(0, 8).arrayBuffer()));
 }
 
 /**
@@ -52,8 +72,15 @@ export async function giftFile(rec: PuzzleRecord, message?: string, from?: strin
  * otherwise nothing (the file is an ordinary picture).
  */
 export async function openGift(file: Blob): Promise<string | undefined> {
-  if (file.size < 60 || (file.type && file.type !== 'image/png')) return undefined;
-  const found = unpackGift(new Uint8Array(await file.arrayBuffer()));
+  if (file.size < 60) return undefined;
+  let bytes: Uint8Array = new Uint8Array(await file.arrayBuffer());
+  // A PDF gift (and the PNG cards of the first version) are both read.
+  if (isPdf(bytes)) {
+    const payload = await giftPayload(bytes);
+    if (!payload) return undefined;
+    bytes = payload;
+  }
+  const found = unpackGift(bytes);
   if (!found) return undefined;
   const { data } = found;
   const image = new Blob([found.image as BlobPart], { type: 'image/jpeg' });
