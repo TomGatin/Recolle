@@ -1,6 +1,7 @@
 import { Board } from '../game/board';
 import { GameView, reducedMotion } from '../game/view';
 import { ReplayPlayer } from '../game/player';
+import { PlayClock } from '../game/clock';
 import { throwConfetti } from '../fx/confetti';
 import { chime } from '../fx/sound';
 import { generatePuzzle } from '../generator/puzzle';
@@ -83,7 +84,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   let board: Board | undefined;
   let view: GameView | undefined;
   let destroyed = false;
-  let activeSince: number | undefined;
+  /** Playing time; replaced by the saved one once the puzzle is loaded. */
+  let clock = new PlayClock(0);
   let saveTimer: number | undefined;
   /** The end of the game is being celebrated (and maybe replayed): the board is not the saved one. */
   let celebrating = false;
@@ -94,16 +96,13 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   $(el, '.gift-slot').replaceWith(gift.button);
   el.append(gift.dialog);
 
-  const elapsed = () => (rec?.elapsedMs ?? 0) + (activeSince !== undefined ? performance.now() - activeSince : 0);
+  const elapsed = () => clock.total();
 
   const pause = () => {
-    if (rec && activeSince !== undefined) {
-      rec.elapsedMs = elapsed();
-      activeSince = undefined;
-    }
+    if (rec && clock.running) rec.elapsedMs = clock.stop();
   };
   const resume = () => {
-    if (rec && !rec.completedAt && activeSince === undefined && !document.hidden) activeSince = performance.now();
+    if (rec && !rec.completedAt && !document.hidden) clock.start();
   };
 
   const updateStats = () => {
@@ -268,6 +267,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   (async () => {
     rec = await getPuzzle(id);
     if (!rec || destroyed) return;
+    clock = new PlayClock(rec.elapsedMs);
     $(el, '.title').textContent = rec.title;
     const words = giftWords(rec);
     if (words) $(el, '.win-gift-slot').replaceWith(words);
