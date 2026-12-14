@@ -43,3 +43,19 @@ test('the home screen fits the screen without sideways scrolling', async ({ page
   expect(overflow).toBeLessThanOrEqual(0);
   await expect(page.getByText('Nouveau puzzle')).toBeVisible();
 });
+
+test('the timer counts real time, however many pieces are placed', async ({ page }) => {
+  test.setTimeout(120_000);
+  await createPuzzle(page);
+  const t0 = Date.now();
+  for (let k = 0; k < 8; k++) {
+    const move = await nextMove(page);
+    if (!move) break;
+    await drag(page, move);
+  }
+  // Wait for the next tick of the timer, then compare with the wall clock.
+  await page.waitForTimeout(1_100);
+  const wall = (Date.now() - t0) / 1000;
+  const [m, s] = (await page.locator('.timer').textContent())!.split(':').map(Number);
+  expect(m * 60 + s).toBeLessThanOrEqual(Math.ceil(wall) + 1);
+});

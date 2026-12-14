@@ -10,6 +10,7 @@ import { keepScreenOn } from './wakelock';
 import { throwConfetti } from '../fx/confetti';
 import * as sound from '../fx/sound';
 import { reducedMotion } from '../game/view';
+import { PlayClock } from '../game/clock';
 import type { PlayActions } from './play';
 
 /**
@@ -87,16 +88,13 @@ export function tilesScreen(rec: PuzzleRecord, actions: PlayActions): Screen {
 
   // ------------------------------------------------------------ time and saving
 
-  let activeSince: number | undefined;
-  const elapsed = () => rec.elapsedMs + (activeSince !== undefined ? performance.now() - activeSince : 0);
+  const clock = new PlayClock(rec.elapsedMs);
+  const elapsed = () => clock.total();
   const pause = () => {
-    if (activeSince !== undefined) {
-      rec.elapsedMs = elapsed();
-      activeSince = undefined;
-    }
+    if (clock.running) rec.elapsedMs = clock.stop();
   };
   const resume = () => {
-    if (!rec.completedAt && activeSince === undefined && !document.hidden) activeSince = performance.now();
+    if (!rec.completedAt && !document.hidden) clock.start();
   };
   const save = () => {
     rec.tiles = { tiles: [...state.tiles], moves: state.moves };
