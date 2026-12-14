@@ -34,15 +34,26 @@ export async function cutPieces(
   return onPage(def, image, atlas, onProgress);
 }
 
+/** A worker silent this long is taken for dead (the system may kill it when memory runs low). */
+const WORKER_SILENCE_MS = 20_000;
+
 function inWorker(def: PuzzleDef, image: ImageBitmap, atlas: PieceAtlas, onProgress?: (f: number) => void) {
   return new Promise<CanvasImageSource[]>((resolve, reject) => {
     const worker = new Worker(new URL('./cutter.worker.ts', import.meta.url), { type: 'module' });
     const pages: ImageBitmap[] = [];
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
     const finish = (fn: () => void) => {
+      clearTimeout(watchdog);
       worker.terminate();
       fn();
     };
+    const wait = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => finish(() => reject(new Error('The cutting worker stopped answering'))), WORKER_SILENCE_MS);
+    };
+    wait();
     worker.onmessage = (e: MessageEvent<CutterReply>) => {
+      wait();
       const m = e.data;
       if (m.type === 'progress') onProgress?.(m.fraction);
       else if (m.type === 'page') pages[m.page] = m.bitmap;
@@ -50,6 +61,7 @@ function inWorker(def: PuzzleDef, image: ImageBitmap, atlas: PieceAtlas, onProgr
       else finish(() => reject(new Error(m.message)));
     };
     worker.onerror = (e) => finish(() => reject(new Error(e.message)));
+    worker.onmessageerror = () => finish(() => reject(new Error('A cut page could not be received')));
     worker.postMessage({ def, image, atlas } satisfies CutterRequest);
   });
 }

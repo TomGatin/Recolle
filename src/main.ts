@@ -13,7 +13,7 @@ import { homeScreen } from './ui/home';
 import { watchLayout } from './ui/layout';
 import { gameScreen } from './ui/game';
 import { replayScreen } from './ui/replay';
-import { openGift } from './gift/share';
+import { looksLikePdf, openGift } from './gift/share';
 
 const root = document.getElementById('app')!;
 let current: Screen | undefined;
@@ -68,6 +68,7 @@ function openCreate(file: File, origin?: PictureOrigin) {
 async function openFile(file: File) {
   const gift = await openGift(file).catch(() => undefined);
   if (gift) openPlay(gift);
+  else if (await looksLikePdf(file)) alert("Ce document n'est pas un puzzle Recolle. Choisis une photo ou un puzzle reçu en cadeau.");
   else openCreate(file);
 }
 

@@ -4,15 +4,15 @@ import { fileURLToPath } from 'node:url';
 export const PHOTO = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url));
 
 /** Waits until a game is on screen and its debug hook is ready. */
-export async function waitForGame(page: Page) {
-  await page.waitForFunction(() => (window as any).recolle?.board, undefined, { timeout: 15_000 });
+export async function waitForGame(page: Page, timeout = 15_000) {
+  await page.waitForFunction(() => (window as any).recolle?.board, undefined, { timeout });
   await expect(page.locator('.loading')).toBeHidden();
 }
 
 /** Imports the fixture photo and creates a puzzle (12 pieces by default). */
 export async function createPuzzle(
   page: Page,
-  opts: { pieces?: number; rotation?: boolean; style?: string; mode?: string; size?: string } = {},
+  opts: { pieces?: number; rotation?: boolean; style?: string; mode?: string; size?: string; timeout?: number } = {},
 ) {
   await page.goto('./?debug');
   await page.locator('input[type=file]').setInputFiles(PHOTO);
@@ -24,7 +24,7 @@ export async function createPuzzle(
   await expect(go).toBeEnabled();
   await go.click();
   if (opts.mode === 'Taquin' || opts.mode === 'Échange') await page.waitForFunction(() => (window as any).recolle?.tiles);
-  else await waitForGame(page);
+  else await waitForGame(page, opts.timeout);
 }
 
 /** Page coordinates of the middle of a free piece on the table. */

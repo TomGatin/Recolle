@@ -14,7 +14,7 @@ export function giftControls(getRec: () => PuzzleRecord | undefined): { button: 
   const dialog = html<HTMLDialogElement>(`
     <dialog class="gift-dialog">
       <h2>Offrir ce puzzle</h2>
-      <p>La personne reçoit une image. Elle l'ouvre avec Recolle : Partager, puis Recolle.</p>
+      <p>La personne reçoit un document PDF, qui passe par WhatsApp, Teams ou un e-mail. Elle l'ouvre avec Recolle : Partager, puis Recolle.</p>
       <label><span>Ton prénom <span class="optional">(facultatif)</span></span><input class="gift-from" maxlength="40" autocomplete="given-name" /></label>
       <label><span>Un message, montré à la fin du puzzle <span class="optional">(facultatif)</span></span><textarea class="gift-message" rows="3" maxlength="${MESSAGE_MAX}"></textarea></label>
       <p class="gift-note" aria-live="polite"></p>
@@ -44,7 +44,7 @@ export function giftControls(getRec: () => PuzzleRecord | undefined): { button: 
       const how = await shareOrSave(file);
       note.textContent =
         how === 'saved'
-          ? "L'image est dans tes téléchargements : envoie-la avec l'app de ton choix, comme un fichier."
+          ? "Le document est dans tes téléchargements : envoie-le avec l'app de ton choix."
           : how === 'shared'
             ? 'Envoyé !'
             : '';

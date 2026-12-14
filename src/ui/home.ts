@@ -41,7 +41,7 @@ export function homeScreen(actions: HomeActions): Screen {
             <label class="new-btn">
               <span class="badge">${ICONS.plus}</span>
               <span><strong>Nouveau puzzle</strong><small>À partir d'une photo de ta galerie</small></span>
-              <input type="file" accept="image/*" hidden />
+              <input type="file" accept="image/*,application/pdf,.pdf" hidden />
             </label>
             <button class="new-btn library-btn" hidden>
               <span class="badge">${ICONS.library}</span>
