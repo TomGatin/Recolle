@@ -36,19 +36,23 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      # The release key (see README, "Application Android"). Pull requests,
-      # which cannot read secrets from forks, build with a throwaway key.
+      # The release key (see README, "Android app"). Pull requests build
+      # with a throwaway key.
+      # Without it, the APK is built but not published: an APK signed with
+      # another key could never be updated.
       - name: Release key
+        id: key
         if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.RECOLLE_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::The RECOLLE_KEYSTORE_BASE64 secret is missing: see README, Application Android."
-            exit 1
+            echo "::warning::No release key yet (secret RECOLLE_KEYSTORE_BASE64): the APK is not published. See README, Android app."
+            exit 0
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/recolle.jks"
           echo "RECOLLE_KEYSTORE=$RUNNER_TEMP/recolle.jks" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Build the APK
         working-directory: android
         env:
@@ -60,7 +64,7 @@ jobs:
           name: Recolle-apk
           path: Recolle.apk
       - name: Publish the release
-        if: github.event_name != 'pull_request'
+        if: steps.key.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           N: ${{ github.run_number }}
