@@ -14,6 +14,7 @@ import { watchLayout } from './ui/layout';
 import { gameScreen } from './ui/game';
 import { replayScreen } from './ui/replay';
 import { looksLikePdf, openGift } from './gift/share';
+import { bridge, NATIVE } from './native';
 
 const root = document.getElementById('app')!;
 let current: Screen | undefined;
@@ -123,10 +124,21 @@ window.addEventListener('popstate', () => goHome());
 
 history.replaceState(null, '');
 watchLayout();
+/** A file shared to the Android app, or opened with it, while it was closed or open. */
+async function takeNativeFile(): Promise<File | undefined> {
+  const b = await bridge();
+  b.onSharedFile(() => {
+    b.takeSharedFile()
+      .then((file) => file && openFile(file))
+      .catch(() => alert("Recolle n'a pas pu lire ce fichier."));
+  });
+  return b.takeSharedFile();
+}
+
 // The saved theme is applied before the first screen, so it never flashes.
 loadTheme()
   .finally(goHome)
-  .then(takeSharedImage)
+  .then(NATIVE ? takeNativeFile : takeSharedImage)
   .then((file) => file && openFile(file))
   .catch(() => {});
 requestPersistence();

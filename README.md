@@ -46,6 +46,7 @@ npm run e2e       # end-to-end tests on tablet landscape, tablet portrait and ph
 npm run build     # production build in dist/
 npm run preview   # serves dist/ on http://localhost:4173
 npm run catalog   # builds public/catalog.json for the library (needs internet)
+npm run build:native  # web app for the Android app, copied into android/
 ```
 
 The first `npm run e2e` needs a browser: `npx playwright install chromium`.
@@ -86,6 +87,32 @@ Open the URL on the device:
 
 Once installed, the app works without a network connection.
 
+## Android app (APK)
+
+The same app, wrapped with Capacitor (`capacitor.config.ts`, `android/`). It adds what the installed web app cannot do well on Android:
+
+- **Share → Recolle** and **Open with Recolle** for photos and gift PDFs, declared by the app itself (a web app's share entries only change when Chrome refreshes it);
+- real haptic feedback, full screen without the system bars, the screen kept on during a game;
+- Android's share sheet for gifts and replay videos (a WebView has no Web Share).
+
+Download, on the tablet: https://github.com/TomGatin/Recolle/releases/latest/download/Recolle.apk, then open the file. Android asks once to allow installs from the browser ("unknown sources"). The web app stays the main way to install Recolle; the APK is a bonus.
+
+The app does not update by itself: when a newer APK is published, the home screen offers **Mettre à jour**, which downloads it.
+
+How it is built (`.github/workflows/android.yml`):
+
+- `npm run build:native` builds the web app with `--mode native` into `dist-native/` (no service worker; the library catalog is read from the website) and copies it into the Android project. `src/native/` holds the few native calls; in the web build they are removed.
+- Pull requests build an APK (artifact of the run) to catch native errors. Each merge into `main` builds a signed APK numbered with the run number and publishes it as the latest release, tag `android-v<number>`; the five newest are kept.
+- Receiving files is `SharedFilePlugin.java`; full screen is `MainActivity.java`. Launcher icons: `python3 scripts/android_icons.py`.
+
+**Release key** (once): Android only installs an update signed with the same key, so it is made once and kept in the repository's secrets. Keep a copy of the key file and its password somewhere safe: without them, the app can no longer be updated, only uninstalled and installed again (which loses the puzzles).
+
+```bash
+keytool -genkeypair -keystore recolle-release.jks -storetype PKCS12 -alias recolle -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Recolle"
+base64 -w0 recolle-release.jks | gh secret set RECOLLE_KEYSTORE_BASE64
+gh secret set RECOLLE_KEYSTORE_PASSWORD
+```
+
 ## Code layout
 
 | Folder | Role |
@@ -100,7 +127,8 @@ Once installed, the app works without a network connection.
 | `src/game/board.ts` | Pure logic: positions, groups of joined pieces, snapping, win detection, La boîte and rotation; records every move for the replay (`applyEvent` plays one again). |
 | `src/game/view.ts`, `textures.ts`, `atlas.ts`, `cutter.ts` | PixiJS (WebGL) rendering and gestures. One canvas covers the table and La boîte, so a piece moves between them in one drag; several fingers drag several pieces; pan and pinch on the empty table. Shadows and the board are drawn from the theme. Pieces are packed in texture pages (`atlas.ts`) and drawn in a worker (`cutter.worker.ts`). |
 | `src/theme/` | The three themes (game look in `themes.ts`), saving and applying the chosen one, bundled fonts. Colours and fonts are CSS variables under `[data-theme]` in `src/style.css`. |
-| `src/install/` | Install help banner and the rules deciding which help to show. |
+| `src/install/` | Install help banner and the rules deciding which help to show; in the Android app, the update notice. |
+| `src/native/`, `android/` | The Android app: build constants and the Capacitor plugins (`bridge.ts`, loaded only in the app), and the native project. |
 | `src/image/` | Photo import (EXIF orientation), cropping, downscaling to 4096 px at most. |
 | `src/library/` | Library themes, catalog reading and checks, puzzle of the day (date, plan, days in a row), downloads and offline pictures. |
 | `scripts/` | The catalog builder and its sources (run in CI). |
@@ -120,5 +148,5 @@ Once installed, the app works without a network connection.
 - [x] Step 6: free-shape and hexagonal cuts, taquin, swap and mystery modes.
 - [x] Step 7: image analysis, colour filter, adaptive cutting, replay, gift mode (a PNG card instead of a `.puzzle` file).
 - [x] Step 7 bis: satisfaction effects (confetti, reveal, automatic replay, joining feedback, sounds).
-- [ ] Step 8: accessibility and polish.
-- [ ] Step 9: Android APK with Capacitor.
+- [ ] Step 8: accessibility and polish (set aside: the essentials are in).
+- [x] Step 9: Android APK with Capacitor.

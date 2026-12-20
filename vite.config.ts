@@ -2,11 +2,15 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Relative paths: the app also works from a subfolder (GitHub Pages).
   base: './',
+  // `--mode native`: the Android app (capacitor.config.ts), built apart and
+  // without the service worker, which the app does not need.
+  build: { outDir: mode === 'native' ? 'dist-native' : 'dist' },
   plugins: [
     VitePWA({
+      disable: mode === 'native',
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
@@ -62,4 +66,4 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
   },
-});
+}));

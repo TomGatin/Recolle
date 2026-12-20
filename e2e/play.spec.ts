@@ -47,6 +47,12 @@ test('the home screen fits the screen without sideways scrolling', async ({ page
 test('the timer counts real time, however many pieces are placed', async ({ page }) => {
   test.setTimeout(120_000);
   await createPuzzle(page);
+  const seconds = async () => {
+    const [m, s] = (await page.locator('.timer').textContent())!.split(':').map(Number);
+    return m * 60 + s;
+  };
+  // The clock may have started while the game was loading: count from here.
+  const start = await seconds();
   const t0 = Date.now();
   for (let k = 0; k < 8; k++) {
     const move = await nextMove(page);
@@ -56,6 +62,5 @@ test('the timer counts real time, however many pieces are placed', async ({ page
   // Wait for the next tick of the timer, then compare with the wall clock.
   await page.waitForTimeout(1_100);
   const wall = (Date.now() - t0) / 1000;
-  const [m, s] = (await page.locator('.timer').textContent())!.split(':').map(Number);
-  expect(m * 60 + s).toBeLessThanOrEqual(Math.ceil(wall) + 1);
+  expect((await seconds()) - start).toBeLessThanOrEqual(Math.ceil(wall) + 1);
 });
