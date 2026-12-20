@@ -34,7 +34,8 @@ export async function wikimediaSearch(search: string, limit = 60): Promise<Catal
     gsrlimit: String(Math.min(limit * 2, 100)),
     prop: 'imageinfo',
     iiprop: 'url|size|extmetadata',
-    iiurlwidth: '1920',
+    // A standard Wikimedia thumbnail width, close to LIBRARY_WIDTH.
+    iiurlwidth: '3840',
     iiextmetadatafilter: 'Artist|LicenseShortName|ObjectName|ImageDescription',
   });
   const data = await getJson<{ error?: { info: string }; query?: { pages?: Record<string, Page & { index?: number }> } }>(

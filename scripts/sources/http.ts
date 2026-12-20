@@ -38,3 +38,6 @@ export function stripHtml(html: string): string {
 const AVOID = /\b(flood|dead|death|war|corpse|carcass|hunt|injur|blood|slaughter|disaster|skull|kill|wound|execution|battle|nude|naked)/i;
 
 export const suitable = (...texts: Array<string | undefined>) => !texts.some((t) => t && AVOID.test(t));
+
+/** Width of the library's pictures: sharp enough to zoom on a 500-piece puzzle. */
+export const LIBRARY_WIDTH = 4000;
