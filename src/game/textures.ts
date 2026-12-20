@@ -72,6 +72,10 @@ function drawPiece(ctx: Ctx2D, piece: PieceDef, def: PuzzleDef, image: CanvasIma
   const oy = pad - bounds.y;
   const size = Math.min(def.pieceWidth, def.pieceHeight);
   ctx.scale(scale, scale);
+  // When the picture is shrunk to fit the budget, average the pixels instead
+  // of skipping some, which leaves jagged, grainy detail.
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   const path = new Path2D();
   tracePath(path, outline, ox, oy);

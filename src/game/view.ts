@@ -6,7 +6,7 @@ import { cutLines, isEdgePiece } from '../generator/puzzle';
 import { createRng } from '../generator/rng';
 import type { GameLook } from '../theme/themes';
 import { Board, type SnapResult } from './board';
-import type { Budget } from './budget';
+import { maxZoom, type Budget } from './budget';
 import { cutPieces } from './cutter';
 import { planAtlas } from './textures';
 
@@ -186,7 +186,7 @@ export class GameView {
     const def = this.board.def;
     const { width: W, height: H } = def.params;
     this.boardLayer.addChild(this.boardShape);
-    this.ghost = new Sprite(Texture.from(makeGhost(image, W, H)));
+    this.ghost = new Sprite(Texture.from(makeGhost(image, W, H, this.budget.pageSide)));
     this.ghost.width = W;
     this.ghost.height = H;
     this.ghost.visible = false;
@@ -682,7 +682,13 @@ export class GameView {
   private clampScale(s: number): number {
     const e = this.board.extent();
     const fit = Math.min(this.table.w / e.w, this.table.h / e.h);
-    const max = (0.7 * Math.min(this.table.w, this.table.h)) / this.pieceSize();
+    const short = Math.min(this.table.w, this.table.h);
+    // Zoom in until a piece fills 70 % of the table, but not so far that one
+    // pixel of the picture covers more than a few pixels of the screen, which
+    // shows as squares. Always allow a piece about a quarter of the table.
+    const sharp = maxZoom(this.textureScale, this.app.renderer?.resolution ?? 1);
+    const floor = (0.25 * short) / this.pieceSize();
+    const max = Math.min((0.7 * short) / this.pieceSize(), Math.max(sharp, floor));
     return Math.min(Math.max(s, fit * 0.4), Math.max(max, fit));
   }
 
@@ -912,12 +918,15 @@ function traceCubics(g: Graphics, cubics: Cubic[], closed = true) {
 /** The system's "reduce motion" setting. */
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function makeGhost(image: CanvasImageSource, W: number, H: number): HTMLCanvasElement {
-  // Also the finished picture shown at the end, so sharp enough for a tablet.
-  const s = Math.min(1, 2048 / Math.max(W, H));
+function makeGhost(image: CanvasImageSource, W: number, H: number, maxSide: number): HTMLCanvasElement {
+  // Also the finished picture shown at the end: full size on a tablet
+  // (4096 px pages), 2048 px on a phone.
+  const s = Math.min(1, maxSide / Math.max(W, H));
   const c = document.createElement('canvas');
   c.width = Math.round(W * s);
   c.height = Math.round(H * s);
-  c.getContext('2d')!.drawImage(image, 0, 0, c.width, c.height);
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, c.width, c.height);
   return c;
 }
