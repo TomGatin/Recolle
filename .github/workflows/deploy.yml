@@ -30,6 +30,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # The catalog script runs app modules in plain Node, which is stricter
+      # than Vite about imports: check they load, so a mistake fails the pull
+      # request instead of silently hiding the library after a merge.
+      - name: Catalog script loads in Node
+        run: >-
+          node -e "Promise.all(['./src/library/catalog.ts', './src/library/daily.ts', './src/library/themes.ts',
+          './scripts/sources/pexels.ts', './scripts/sources/unsplash.ts', './scripts/sources/wikimedia.ts']
+          .map((f) => import(f)))"
       # Library and puzzle of the day. The keys stay in GitHub secrets: only
       # the finished catalog is published. If the sources fail, the app still
       # deploys, with the library hidden.

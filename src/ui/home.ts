@@ -1,4 +1,5 @@
-import { loadCatalog, type Catalog, type DailyEntry } from '../library/catalog';
+import type { Catalog, DailyEntry } from '../library/catalog';
+import { loadCatalog } from '../library/load';
 import { dailyFor, dateKey, streak } from '../library/daily';
 import { cachedUrl, keepDailyPictures } from '../library/fetch';
 import { dailyId } from '../library/start';

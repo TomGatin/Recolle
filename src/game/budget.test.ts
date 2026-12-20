@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deviceBudget } from './budget';
+import { deviceBudget, maxZoom } from './budget';
 
 describe('deviceBudget', () => {
   it('lets a tablet play 2000 pieces and a phone 1000', () => {
@@ -31,5 +31,15 @@ describe('deviceBudget', () => {
   it('keeps piece textures between 256 and 1024 pixels', () => {
     expect(deviceBudget({ width: 320, height: 480, devicePixelRatio: 1 }).pieceMaxPx).toBe(256);
     expect(deviceBudget({ width: 1600, height: 2560, devicePixelRatio: 2 }).pieceMaxPx).toBe(1024);
+  });
+});
+
+describe('maxZoom', () => {
+  it('lets one picture pixel cover three screen pixels at most', () => {
+    // Full-size textures on a screen with 2 pixels per CSS pixel.
+    expect(maxZoom(1, 2) * 2).toBeCloseTo(3);
+  });
+  it('zooms less when the textures were shrunk', () => {
+    expect(maxZoom(0.5, 2)).toBeCloseTo(maxZoom(1, 2) / 2);
   });
 });

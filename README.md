@@ -51,6 +51,8 @@ npm run build:native  # web app for the Android app, copied into android/
 
 The first `npm run e2e` needs a browser: `npx playwright install chromium`.
 
+Zooming stops before one pixel of the picture covers more than three screen pixels (`maxZoom` in `src/game/budget.ts`), so pieces never look blocky; a piece can always fill at least a quarter of the table.
+
 Add `?debug` to the URL to expose `window.recolle` (board, view and `setTheme`) in the console.
 
 ## Workflow
@@ -75,6 +77,8 @@ Secrets go in the repository's Settings → Secrets and variables → Actions. T
 - Only pictures whose licence allows changes are kept (Commons: CC0, public domain, CC BY, CC BY-SA, GFDL; Unsplash and Pexels licences), and captions with unsuitable words are left out.
 - Days already planned for the puzzle of the day keep their picture when the catalog is rebuilt (the script reads the published catalog first), so today's puzzle never changes during the day.
 - If every source fails, the deploy goes on with the library hidden.
+- Pictures are fetched up to 4000 px wide (3840 px on Wikimedia), with little compression, so zooming on a 500-piece puzzle stays sharp.
+- `src/library/catalog.ts` is also run by the script in plain Node: it must not import app-only modules (CI checks that it loads).
 
 ## Install on a device
 

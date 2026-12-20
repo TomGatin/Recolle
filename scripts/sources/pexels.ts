@@ -1,5 +1,5 @@
 import type { CatalogImage } from '../../src/library/catalog.ts';
-import { getJson, suitable } from './http.ts';
+import { getJson, LIBRARY_WIDTH, suitable } from './http.ts';
 
 /** Pexels, when PEXELS_API_KEY is set (a GitHub secret). Its licence allows changes. */
 interface Photo {
@@ -23,10 +23,10 @@ export async function pexelsSearch(query: string): Promise<CatalogImage[]> {
   return data.photos
     .filter((p) => suitable(p.alt))
     .map((p) => {
-      const w = Math.min(2400, p.width);
+      const w = Math.min(LIBRARY_WIDTH, p.width);
       return {
         id: `pexels:${p.id}`,
-        src: `${p.src.original}?auto=compress&cs=tinysrgb&w=${w}`,
+        src: `${p.src.original}?cs=tinysrgb&w=${w}`,
         thumb: p.src.medium,
         width: w,
         height: Math.round((w * p.height) / p.width),

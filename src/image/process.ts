@@ -38,7 +38,7 @@ export async function prepareImage(
   const big = drawScaled(src, crop, MAX_IMAGE_SIDE);
   const small = drawScaled(big, { x: 0, y: 0, w: big.width, h: big.height }, 360);
   return {
-    image: await canvasToBlob(big, 0.92),
+    image: await canvasToBlob(big, 0.95),
     thumb: await canvasToBlob(small, 0.8),
     width: big.width,
     height: big.height,

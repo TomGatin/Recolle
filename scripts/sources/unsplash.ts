@@ -1,5 +1,5 @@
 import type { CatalogImage } from '../../src/library/catalog.ts';
-import { getJson, suitable } from './http.ts';
+import { getJson, LIBRARY_WIDTH, suitable } from './http.ts';
 
 /**
  * Unsplash, when UNSPLASH_ACCESS_KEY is set (a GitHub secret). Its licence
@@ -24,10 +24,11 @@ export const unsplashEnabled = () => !!key();
 
 function toImage(p: Photo): CatalogImage | undefined {
   if (!suitable(p.alt_description, p.description)) return undefined;
-  const w = Math.min(2400, p.width);
+  // Big enough to zoom on a 500-piece puzzle without seeing pixels.
+  const w = Math.min(LIBRARY_WIDTH, p.width);
   return {
     id: `unsplash:${p.id}`,
-    src: `${p.urls.raw}&w=${w}&q=80&fm=jpg&fit=max`,
+    src: `${p.urls.raw}&w=${w}&q=90&fm=jpg&fit=max`,
     thumb: p.urls.small,
     width: w,
     height: Math.round((w * p.height) / p.width),

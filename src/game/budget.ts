@@ -49,3 +49,15 @@ export function currentBudget(): Budget {
     memoryGb: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
   });
 }
+
+/** Screen pixels one pixel of the cut picture may cover at most. */
+export const MAX_MAGNIFICATION = 3;
+
+/**
+ * Largest table zoom (CSS pixels per picture pixel) that keeps the picture
+ * smooth. `textureScale` is the share of the picture's pixels kept in the
+ * piece textures, `resolution` the screen pixels per CSS pixel.
+ */
+export function maxZoom(textureScale: number, resolution: number): number {
+  return (MAX_MAGNIFICATION * textureScale) / resolution;
+}
