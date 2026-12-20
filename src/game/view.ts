@@ -1,3 +1,4 @@
+import { bridge, NATIVE } from '../native';
 import { Application, BlurFilter, Container, Culler, FillGradient, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import * as sound from '../fx/sound';
 import { flatten, pointInPolygon, type Cubic, type Pt } from '../generator/geometry';
@@ -889,7 +890,8 @@ export class GameView {
     for (const m of this.board.membersOf(gid)) this.home(m);
     if (result.locked) this.refreshLockedCache();
     if (result.merged > 0 || result.locked) {
-      navigator.vibrate?.(result.locked ? 25 : 12);
+      if (NATIVE) bridge().then((b) => b.vibrate(result.locked));
+      else navigator.vibrate?.(result.locked ? 25 : 12);
       if (result.locked) sound.lock();
       else sound.snap();
       this.pulse(this.board.membersOf(gid), result.locked);

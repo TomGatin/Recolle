@@ -1,3 +1,4 @@
+import { bridge, NATIVE } from '../native';
 import { Board } from '../game/board';
 import { ReplayPlayer, startState } from '../game/player';
 import { currentBudget } from '../game/budget';
@@ -150,6 +151,8 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
 
 /** Offers the file to the system's share sheet, or downloads it. */
 export async function shareOrSave(file: File): Promise<'shared' | 'saved' | 'cancelled'> {
+  // The Android app's WebView has no Web Share: Android's own share sheet.
+  if (NATIVE) return (await bridge()).shareFile(file);
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: file.name });
