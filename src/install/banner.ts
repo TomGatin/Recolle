@@ -1,5 +1,7 @@
 import { $, html } from '../ui/dom';
+import { NATIVE } from '../native';
 import { installHint, type InstallHint } from './hint';
+import { updateBanner } from './update';
 
 /** Chrome's install event; not in the TypeScript DOM types yet. */
 interface BeforeInstallPromptEvent extends Event {
@@ -66,6 +68,8 @@ const BODY: Record<Exclude<InstallHint, 'none'>, string> = {
  * browser makes the one-tap install available, and hides once installed.
  */
 export function installBanner(): { el: HTMLElement; destroy(): void } {
+  // The Android app is installed already; it offers its updates instead.
+  if (NATIVE) return updateBanner();
   const el = html(`<section class="install" aria-label="Installer l'app" hidden></section>`);
 
   const render = () => {
