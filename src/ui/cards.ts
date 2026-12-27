@@ -127,7 +127,7 @@ function boisCards(items: CardData[], cols: number, seed: number, actions: CardA
       <li class="card card-bois ${side}">
         <svg class="clip-defs" aria-hidden="true" width="0" height="0"><clipPath id="${id}" clipPathUnits="objectBoundingBox"><path /></clipPath></svg>
         <button class="open">
-          <span class="tile" style="left:${left}%;top:${top}%;width:${b.w}%;height:${b.h}%;transform-origin:${originX}% ${originY}%">
+          <span class="bois-piece" style="left:${left}%;top:${top}%;width:${b.w}%;height:${b.h}%;transform-origin:${originX}% ${originY}%">
             <span class="tile-photo" style="clip-path:url(#${id})"></span>
           </span>
           <span class="label">

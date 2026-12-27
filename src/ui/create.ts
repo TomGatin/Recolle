@@ -7,6 +7,7 @@ import { $, html, type Screen } from './dom';
 import { currentBudget } from '../game/budget';
 import type { Credit } from '../library/catalog';
 import { ICONS } from './icons';
+import { stopwatch } from '../debug/log';
 
 const RATIOS: Array<{ label: string; value: number | null }> = [
   { label: 'Photo', value: null },
@@ -323,7 +324,9 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
       // The adaptive cut needs the detail of this exact frame.
       window.clearTimeout(analyseTimer);
       analyse();
+      const lap = stopwatch('Create');
       const prepared = await prepareImage(img, crop());
+      lap('picture prepared');
       const id = crypto.randomUUID();
       const now = Date.now();
       const name = file.name.replace(/\.[^.]+$/, '');
@@ -352,6 +355,7 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
         elapsedMs: 0,
         progress: 0,
       });
+      lap('puzzle saved');
       actions.onCreated(id);
     } catch (err) {
       console.error(err);

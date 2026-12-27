@@ -11,6 +11,16 @@ export function note(text: string): void {
   if (lines.length > MAX_LINES) lines.shift();
 }
 
+/** Notes how long each step takes: call the result after every step. */
+export function stopwatch(what: string): (step: string) => void {
+  let last = performance.now();
+  return (step) => {
+    const now = performance.now();
+    note(`${what}: ${step} in ${Math.round(now - last)} ms`);
+    last = now;
+  };
+}
+
 export const logText = () => lines.join('\n');
 
 /** An error with its message and the start of its stack, or any other value as text. */

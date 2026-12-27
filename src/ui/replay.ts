@@ -10,6 +10,8 @@ import { $, html, type Screen } from './dom';
 import { ICONS } from './icons';
 import { showLoadingFailed } from './failed';
 import { debugOn } from '../debug/mode';
+import { note as logNote } from '../debug/log';
+import { isIos } from '../install/hint';
 
 export interface ReplayActions {
   onBack(): void;
@@ -48,6 +50,8 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
   let player: ReplayPlayer | undefined;
   let rec: PuzzleRecord | undefined;
   let recorder: MediaRecorder | undefined;
+  /** A finished video, waiting for a tap to be shared. */
+  let video: File | undefined;
 
   const toggle = $(el, '.toggle');
   const bar = $<HTMLElement>(el, '.replay-bar i');
@@ -73,25 +77,64 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
   $(el, '.restart').addEventListener('click', restart);
   $(el, '.back').addEventListener('click', () => actions.onBack());
 
-  // Filming the canvas: a WebM video, shared or saved when the replay ends.
+  // Filming the canvas: a video, shared or saved once the replay ends.
   const canFilm = typeof MediaRecorder !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
   const film = $(el, '.film');
+  const failed = (err: unknown) => {
+    console.error('Filming failed:', err);
+    recorder = undefined;
+    note.textContent = "La vidéo n'a pas pu être enregistrée.";
+  };
+  const handOver = async (file: File) => {
+    const how = await shareOrSave(file);
+    // Closed without sharing: the button stays, to try again.
+    if (how === 'cancelled') return;
+    video = undefined;
+    film.innerHTML = `${ICONS.video}Vidéo`;
+    film.setAttribute('aria-label', 'Enregistrer la vidéo');
+    note.textContent = how === 'saved' ? 'La vidéo est dans tes téléchargements.' : 'La vidéo est partagée.';
+  };
   film.addEventListener('click', () => {
     const canvas = el.querySelector<HTMLCanvasElement>('.game-canvas');
+    if (video) {
+      void handOver(video);
+      return;
+    }
     if (!canvas || recorder) return;
-    const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find((t) => MediaRecorder.isTypeSupported(t));
-    if (!type) return;
+    const type = videoTypes().find((t) => MediaRecorder.isTypeSupported(t));
+    if (!type) {
+      note.textContent = "Cet appareil ne sait pas enregistrer de vidéo.";
+      return;
+    }
     const chunks: Blob[] = [];
-    recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type });
+    try {
+      recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type });
+    } catch (err) {
+      failed(err);
+      return;
+    }
+    recorder.onerror = (e) => console.error('Filming failed:', (e as Event & { error?: unknown }).error ?? e.type);
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.onstop = async () => {
+    recorder.onstop = () => {
       recorder = undefined;
       film.removeAttribute('disabled');
       film.setAttribute('aria-label', 'Enregistrer la vidéo');
+      if (destroyed) return;
+      if (!chunks.length) {
+        failed('The recorder gave no video');
+        return;
+      }
       const ext = type.includes('mp4') ? 'mp4' : 'webm';
       const file = new File(chunks, `${rec?.title ?? 'puzzle'}.${ext}`, { type: type.split(';')[0] });
-      const how = await shareOrSave(file);
-      note.textContent = how === 'saved' ? 'La vidéo est dans tes téléchargements.' : 'La vidéo est prête.';
+      logNote(`Video: ${type}, ${Math.round(file.size / 1024)} KB`);
+      // A browser only opens its share sheet on a tap, and the film ended by
+      // itself: offer a button. Without a share sheet, save it straight away.
+      if (!NATIVE && navigator.canShare?.({ files: [file] })) {
+        video = file;
+        film.innerHTML = `${ICONS.video}Partager`;
+        film.setAttribute('aria-label', 'Partager la vidéo');
+        note.textContent = 'La vidéo est prête : touche Partager.';
+      } else void handOver(file);
     };
     film.setAttribute('disabled', '');
     film.setAttribute('aria-label', 'Enregistrement de la vidéo en cours');
@@ -148,6 +191,12 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
       view?.destroy();
     },
   };
+}
+
+/** Video formats to try, best first. iPhone's photo library only takes MP4, even where Safari can make WebM. */
+function videoTypes(): string[] {
+  const webm = ['video/webm;codecs=vp9', 'video/webm'];
+  return isIos(navigator.userAgent, navigator.maxTouchPoints) ? ['video/mp4', ...webm] : [...webm, 'video/mp4'];
 }
 
 /** Offers the file to the system's share sheet, or downloads it. */
