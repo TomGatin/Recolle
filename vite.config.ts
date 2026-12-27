@@ -5,6 +5,10 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig(({ mode }) => ({
   // Relative paths: the app also works from a subfolder (GitHub Pages).
   base: './',
+  // Shown in debug mode, to know which version a device runs.
+  define: {
+    __VERSION__: JSON.stringify(`${process.env.GITHUB_SHA?.slice(0, 7) ?? 'local'}, ${new Date().toISOString().slice(0, 16)}Z`),
+  },
   // `--mode native`: the Android app (capacitor.config.ts), built apart and
   // without the service worker, which the app does not need.
   build: { outDir: mode === 'native' ? 'dist-native' : 'dist' },

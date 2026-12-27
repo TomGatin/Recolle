@@ -1,3 +1,4 @@
+import './debug/log';
 import './theme/fonts';
 import './style.css';
 import './install/banner';
@@ -15,6 +16,7 @@ import { gameScreen } from './ui/game';
 import { replayScreen } from './ui/replay';
 import { looksLikePdf, openGift } from './gift/share';
 import { bridge, NATIVE } from './native';
+import { showDebugButton } from './debug/panel';
 
 const root = document.getElementById('app')!;
 let current: Screen | undefined;
@@ -124,6 +126,7 @@ window.addEventListener('popstate', () => goHome());
 
 history.replaceState(null, '');
 watchLayout();
+showDebugButton();
 /** A file shared to the Android app, or opened with it, while it was closed or open. */
 async function takeNativeFile(): Promise<File | undefined> {
   const b = await bridge();

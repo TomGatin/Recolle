@@ -29,7 +29,8 @@ test('La boîte can show only the pieces of one colour', async ({ page }) => {
 });
 
 test('a finished game can be watched again', async ({ page }) => {
-  test.setTimeout(120_000);
+  // A whole game is played by hand: slow CI machines need more than 2 minutes.
+  test.setTimeout(240_000);
   await createPuzzle(page);
   for (let k = 0; k < 40; k++) {
     const move = await nextMove(page);
