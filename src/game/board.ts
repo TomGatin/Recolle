@@ -18,7 +18,8 @@ export interface BoardState {
 /**
  * One move of a game, enough to play it again through the same logic:
  * d: a group dropped with piece `id`'s corner at (x, y); u: a piece taken
- * out of La boîte; s: a piece put in it; r: a piece turned; a: Tout ranger.
+ * out of La boîte; s: a piece put in it; r: a piece turned; a: Tout ranger;
+ * o: Tout sortir, with the x, y of each piece.
  * `t` is the play time, in milliseconds.
  */
 export type ReplayEvent =
@@ -26,7 +27,8 @@ export type ReplayEvent =
   | { t: number; m: 'u'; id: number; x: number; y: number }
   | { t: number; m: 's'; id: number; i: number }
   | { t: number; m: 'r'; id: number }
-  | { t: number; m: 'a'; ids: number[] };
+  | { t: number; m: 'a'; ids: number[] }
+  | { t: number; m: 'o'; ids: number[]; at: number[] };
 
 export interface ReplayLog {
   /** Where the pieces were when the game started. */
@@ -169,6 +171,25 @@ export class Board {
     return loose.length;
   }
 
+  /** "Tout sortir": these pieces of La boîte go back on the table, scattered around the board. */
+  unstoreAll(ids: readonly number[], rng: Rng, aspect = 1): number {
+    const out = ids.filter((id) => this.inTray(id));
+    if (!out.length) return 0;
+    const spot = this.scatterSpots(rng, aspect);
+    const at = out.flatMap((id) => spot(id).map(round));
+    this.takeOut(out, at);
+    return out.length;
+  }
+
+  /** Puts pieces of La boîte on the table; `at` holds x, y for each one. */
+  takeOut(ids: readonly number[], at: readonly number[]): void {
+    const recorder = this.recorder;
+    this.recorder = undefined;
+    ids.forEach((id, i) => this.unstore(id, at[2 * i], at[2 * i + 1]));
+    this.recorder = recorder;
+    this.record({ m: 'o', ids: [...ids], at: [...at] });
+  }
+
   rot(id: number): number {
     return this.state.rot![id];
   }
@@ -210,6 +231,12 @@ export class Board {
    * and below the board.
    */
   scatter(rng: Rng, aspect = 1): void {
+    const spot = this.scatterSpots(rng, aspect);
+    for (const p of this.def.pieces) [this.state.pos[2 * p.id], this.state.pos[2 * p.id + 1]] = spot(p.id);
+  }
+
+  /** Gives a random place around the board for a piece (its box's corner). */
+  private scatterSpots(rng: Rng, aspect: number): (id: number) => [number, number] {
     const { width: W, height: H } = this.def.params;
     const area = 2.5 * W * H;
     let rw = Math.sqrt(area * aspect);
@@ -223,7 +250,8 @@ export class Board {
     }
     const x0 = (W - rw) / 2;
     const y0 = (H - rh) / 2;
-    for (const p of this.def.pieces) {
+    return (id) => {
+      const { bounds } = this.def.pieces[id];
       let cx = 0,
         cy = 0;
       for (let tries = 0; tries < 100; tries++) {
@@ -231,9 +259,8 @@ export class Board {
         cy = y0 + rng() * rh;
         if (cx < 0 || cx > W || cy < 0 || cy > H) break;
       }
-      this.state.pos[2 * p.id] = cx - p.bounds.w / 2;
-      this.state.pos[2 * p.id + 1] = cy - p.bounds.h / 2;
-    }
+      return [cx - bounds.w / 2, cy - bounds.h / 2];
+    };
   }
 
   /** Area covered by the board and the pieces (to fit the view). */
@@ -343,6 +370,9 @@ export function applyEvent(board: Board, e: ReplayEvent): number[] {
       return [e.id];
     case 'a':
       for (const id of e.ids) board.store(id);
+      return e.ids;
+    case 'o':
+      board.takeOut(e.ids, e.at);
       return e.ids;
   }
 }

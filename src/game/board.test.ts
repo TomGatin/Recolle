@@ -99,6 +99,27 @@ describe('Board', () => {
     expect(b.inTray(0) || b.inTray(1) || b.inTray(15)).toBe(false);
   });
 
+  it('takes pieces out of La boîte around the board, and plays it again the same', () => {
+    const b = new Board(def);
+    b.scatter(createRng(1));
+    const log: ReplayLog = { start: b.snapshot(), events: [] };
+    b.recorder = { log, now: () => 0 };
+    b.storeAll(createRng(2));
+    expect(b.unstoreAll([0, 1, 2], createRng(3))).toBe(3);
+    expect(b.tray.length).toBe(def.pieces.length - 3);
+    for (const id of [0, 1, 2]) {
+      const { w, h } = def.pieces[id].bounds;
+      const [cx, cy] = [b.x(id) + w / 2, b.y(id) + h / 2];
+      expect(cx < 0 || cx > 400 || cy < 0 || cy > 400).toBe(true);
+    }
+    // Pieces already out stay where they are.
+    expect(b.unstoreAll([0, 1, 2], createRng(4))).toBe(0);
+
+    const again = new Board(def, structuredClone({ ...log.start, group: def.pieces.map((p) => p.id), locked: def.pieces.map(() => false) }));
+    for (const e of log.events) applyEvent(again, e);
+    expect(again.state).toEqual(b.state);
+  });
+
   it('leaves La boîte out of the view and of snapping', () => {
     const b = new Board(def);
     place(b, 1, 5000, 5000);
