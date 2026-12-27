@@ -88,3 +88,29 @@ test('with rotation on, a tap turns a piece', async ({ page }) => {
   await page.mouse.click(p.x, p.y);
   expect(await rot()).toBe((before + 1) % 4);
 });
+
+test('a piece leaves La boîte on a slanted move, or when held', async ({ page }) => {
+  await createPuzzle(page, { pieces: 100 });
+  await page.getByRole('button', { name: 'Tout ranger' }).click();
+  const all = await trayCount(page);
+  expect(all).toBeGreaterThan(90);
+  const slot = (await page.locator('.tray-slot').boundingBox())!;
+  const from = { x: slot.x + slot.width / 2 + 20, y: slot.y + slot.height / 2 };
+  const column = slot.height > slot.width;
+
+  // Along La boîte: it scrolls, nothing comes out.
+  await drag(page, from, column ? { x: from.x + 5, y: from.y - 100 } : { x: from.x - 100, y: from.y + 5 });
+  expect(await trayCount(page)).toBe(all);
+
+  // Slanted, a little more along than across: the piece comes out.
+  await drag(page, from, column ? { x: from.x - 260, y: from.y - 330 } : { x: from.x - 130, y: from.y - 110 });
+  expect(await trayCount(page)).toBe(all - 1);
+
+  // Held still, then moved along: it comes out too.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await expect.poll(() => trayCount(page)).toBe(all - 2);
+  await page.mouse.up();
+  // Let go inside La boîte: it goes back in.
+  expect(await trayCount(page)).toBe(all - 1);
+});

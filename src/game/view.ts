@@ -9,6 +9,7 @@ import { Board, type SnapResult } from './board';
 import { maxZoom, type Budget } from './budget';
 import { cutPieces } from './cutter';
 import { planAtlas } from './textures';
+import { note, stopwatch } from '../debug/log';
 
 export interface GameCallbacks {
   /** The board state changed (to be saved). */
@@ -46,10 +47,16 @@ interface TrayPress {
   start: Pt;
   last: Pt;
   mode?: 'scroll' | 'drag';
+  /** Lifts the piece when the finger stays still. */
+  hold?: number;
 }
 
 /** How far a finger moves before a tap becomes a gesture, in CSS pixels. */
 const SLOP = 8;
+/** A finger held still this long on a piece in La boîte lifts it. */
+const HOLD_MS = 350;
+/** La boîte only scrolls when the finger goes along it this much more than across. */
+const SCROLL_BIAS = 1.8;
 /** Smallest size of a slot in La boîte, in CSS pixels. */
 const TRAY_CELL = 92;
 /** From this many pieces, the placed ones are drawn as one cached picture. */
@@ -117,6 +124,7 @@ export class GameView {
   private tableTouches = new Map<number, Pt>();
   private pinch?: { d0: number; s0: number; anchor: Pt };
   private renderQueued = false;
+  private drawn = false;
   /** Times of the last renders, for the frame counter shown with ?debug. */
   private frames: number[] = [];
   private textureScale = 1;
@@ -161,6 +169,7 @@ export class GameView {
   }
 
   private async init(image: ImageBitmap, onLoading?: (fraction: number) => void) {
+    const lap = stopwatch('View');
     await this.app.init({
       resizeTo: this.host,
       autoStart: false,
@@ -201,6 +210,7 @@ export class GameView {
     this.shine.visible = false;
     this.fxLayer.addChild(this.revealSprite, this.revealMask, this.shine);
 
+    lap('graphics ready');
     // All the pieces are cut into a few big textures (an atlas), in a worker.
     const atlas = planAtlas(def, this.budget);
     this.pad = atlas.pad;
@@ -208,6 +218,7 @@ export class GameView {
     this.baseScale = 1 / atlas.scale;
     const pages = (await cutPieces(def, image, atlas, onLoading)).map((p) => Texture.from(p).source);
     const n = def.pieces.length;
+    lap(`${n} pieces cut, ${pages.length} pages, scale ${atlas.scale.toFixed(2)}`);
     for (let i = 0; i < n; i++) {
       const at = atlas.layout.placements[i];
       const { w, h } = atlas.sizes[i];
@@ -472,6 +483,7 @@ export class GameView {
 
   destroy(): void {
     this.anims.clear();
+    for (const press of this.trayPresses.values()) window.clearTimeout(press.hold);
     for (const off of this.cleanup) off();
     this.app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true });
   }
@@ -641,7 +653,12 @@ export class GameView {
       // The blur is set in screen pixels, so it follows the zoom.
       this.shadowBlur.strength = this.look.shadow.blur * this.pieceSize() * this.world.scale.x;
       Culler.shared.cull(this.app.stage, this.app.renderer.screen, false);
+      const t = performance.now();
       this.app.render();
+      if (!this.drawn) {
+        this.drawn = true;
+        note(`First drawing: ${Math.round(performance.now() - t)} ms`);
+      }
       this.frames.push(performance.now());
       if (this.frames.length > 240) this.frames.shift();
     });
@@ -753,7 +770,15 @@ export class GameView {
     }
 
     if (inside(p, this.tray)) {
-      this.trayPresses.set(e.pointerId, { id: this.trayPieceAt(p), start: p, last: p });
+      const press: TrayPress = { id: this.trayPieceAt(p), start: p, last: p };
+      this.trayPresses.set(e.pointerId, press);
+      if (press.id !== undefined) {
+        press.hold = window.setTimeout(() => {
+          if (press.mode || this.trayPresses.get(e.pointerId) !== press) return;
+          navigator.vibrate?.(12);
+          this.liftFromTray(e.pointerId, press, press.start);
+        }, HOLD_MS);
+      }
       return;
     }
     if (!inside(p, this.table)) return;
@@ -819,15 +844,19 @@ export class GameView {
   }
 
   /**
-   * In La boîte, moving along it scrolls; moving out of it (towards the table)
-   * picks the piece up.
+   * In La boîte, moving clearly along it scrolls; any other move on a piece
+   * picks it up, as does holding the finger still. When all the pieces fit
+   * there is nothing to scroll, so every move picks up.
    */
   private moveInTray(pointerId: number, press: TrayPress, p: Pt) {
     if (!press.mode) {
       const dx = p.x - press.start.x;
       const dy = p.y - press.start.y;
       if (Math.hypot(dx, dy) < SLOP) return;
-      const alongScroll = this.trayHorizontal ? Math.abs(dx) > Math.abs(dy) : Math.abs(dy) > Math.abs(dx);
+      window.clearTimeout(press.hold);
+      const [along, across] = this.trayHorizontal ? [dx, dy] : [dy, dx];
+      const scrolls = this.trayLength() > (this.trayHorizontal ? this.tray.w : this.tray.h);
+      const alongScroll = scrolls && Math.abs(along) > SCROLL_BIAS * Math.abs(across);
       press.mode = alongScroll || press.id === undefined ? 'scroll' : 'drag';
     }
     if (press.mode === 'scroll') {
@@ -837,7 +866,12 @@ export class GameView {
       this.positionTray();
       return;
     }
-    // Picked up: the piece leaves La boîte and follows the finger on the table.
+    this.liftFromTray(pointerId, press, p);
+  }
+
+  /** The piece leaves La boîte and follows the finger on the table. */
+  private liftFromTray(pointerId: number, press: TrayPress, p: Pt) {
+    window.clearTimeout(press.hold);
     const id = press.id!;
     this.trayPresses.delete(pointerId);
     const b = this.board.def.pieces[id].bounds;
@@ -854,6 +888,7 @@ export class GameView {
 
     const press = this.trayPresses.get(e.pointerId);
     if (press) {
+      window.clearTimeout(press.hold);
       this.trayPresses.delete(e.pointerId);
       // A tap on a piece in La boîte turns it.
       if (!press.mode && !cancelled && press.id !== undefined && this.rotation) {

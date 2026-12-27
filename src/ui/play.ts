@@ -18,6 +18,7 @@ import { showLoadingFailed } from './failed';
 import { currentBudget } from '../game/budget';
 import { colourName, palette, pieceColours, samplePixels, type Rgb } from '../image/analyze';
 import { debugOn } from '../debug/mode';
+import { stopwatch } from '../debug/log';
 
 export interface PlayActions {
   onBack(): void;
@@ -290,8 +291,11 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       $(el, '.win-credit').append(creditLine(credit));
       info.addEventListener('click', () => $<HTMLDialogElement>(el, '.credit-dialog').showModal());
     }
+    const lap = stopwatch('Game');
     const bitmap = await createImageBitmap(rec.image);
+    lap(`picture ${bitmap.width} x ${bitmap.height} read`);
     const def = generatePuzzle(rec.params);
+    lap('shapes made');
     board = new Board(def, rec.state);
     const stage = $(el, '.stage');
     if (!rec.state) {
@@ -305,6 +309,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     if (rec.replay && !rec.completedAt) board.recorder = { log: rec.replay, now: elapsed };
     // Shown before La boîte is laid out, so its size already counts them.
     const groups = colourGroups(def, bitmap);
+    lap('colours sorted');
     showColours(groups);
     confettiColours = confettiPalette(groups.map((g) => g.rgb));
     const label = $(el, '.loading span');
