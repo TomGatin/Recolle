@@ -64,7 +64,7 @@ const CACHE_LOCKED_FROM = 200;
 /** Largest side of the cached picture of placed pieces. */
 const CACHE_MAX_SIDE = 4096;
 
-const inside = (p: Pt, r: Rect) => p.x >= r.x && p.y >= r.y && p.x <= r.x + r.w && p.y <= r.y + r.h;
+const inside = (p: Pt, r: Rect) => r.w > 0 && r.h > 0 && p.x >= r.x && p.y >= r.y && p.x <= r.x + r.w && p.y <= r.y + r.h;
 
 /**
  * Renders the puzzle with PixiJS and handles touch. One canvas covers both
@@ -123,6 +123,8 @@ export class GameView {
   /** Fingers on the empty table (pan with one, zoom with two). */
   private tableTouches = new Map<number, Pt>();
   private pinch?: { d0: number; s0: number; anchor: Pt };
+  /** The table neither pans nor zooms by touch; pieces still move. */
+  private viewLocked = false;
   private renderQueued = false;
   private drawn = false;
   /** Times of the last renders, for the frame counter shown with ?debug. */
@@ -322,6 +324,26 @@ export class GameView {
     this.cb.onChange({ merged: 0, locked: false });
   }
 
+  /** "Tout sortir": the pieces shown in La boîte go back around the board. */
+  takeAllOut(): void {
+    const ids = [...this.trayShown];
+    if (!this.board.unstoreAll(ids, createRng(Date.now() >>> 0), this.table.w / Math.max(1, this.table.h))) return;
+    for (const id of ids) {
+      this.sprites[id].visible = true;
+      this.home(id);
+    }
+    this.layoutTray();
+    this.fitView();
+    this.cb.onChange({ merged: 0, locked: false });
+  }
+
+  /** Locks the table in place, so a finger beside a piece does not move it. */
+  setViewLocked(on: boolean): void {
+    this.viewLocked = on;
+    this.tableTouches.clear();
+    this.pinch = undefined;
+  }
+
   /** Puts these pieces where the board says, after the board was changed from outside (replay). */
   refresh(ids: Iterable<number>): void {
     for (const id of ids) this.home(id);
@@ -511,6 +533,9 @@ export class GameView {
     this.table = rel(this.regions.table);
     this.tray = rel(this.regions.tray);
     this.tableMask.clear().rect(this.table.x, this.table.y, this.table.w, this.table.h).fill(0xffffff);
+    // Full screen: La boîte is not on screen, and keeps its cell size meanwhile.
+    this.trayRoot.visible = this.tray.w > 0 && this.tray.h > 0;
+    if (!this.trayRoot.visible) return;
     this.trayMask.clear().rect(this.tray.x, this.tray.y, this.tray.w, this.tray.h).fill(0xffffff);
     this.trayHorizontal = this.tray.w >= this.tray.h;
     const across = this.trayHorizontal ? this.tray.h : this.tray.w;
@@ -730,9 +755,14 @@ export class GameView {
     // The areas change size when the tablet is turned or the panel moves:
     // resize the canvas, measure again and redraw (rendering is on demand).
     const ro = new ResizeObserver(() => {
+      const middle = () => ({ x: this.table.x + this.table.w / 2, y: this.table.y + this.table.h / 2 });
+      const before = middle();
       this.app.resize();
       this.measure();
       this.layoutTray();
+      // What was in the middle of the table stays there.
+      const after = middle();
+      this.world.position.set(this.world.x + after.x - before.x, this.world.y + after.y - before.y);
       this.requestRender();
     });
     ro.observe(this.host);
@@ -754,7 +784,7 @@ export class GameView {
         this.trayScroll -= e.deltaY + e.deltaX;
         this.clampTrayScroll();
         this.positionTray();
-      } else {
+      } else if (!this.viewLocked) {
         this.zoomAt(p, this.world.scale.x * Math.exp(-e.deltaY * 0.0015));
       }
     }, { passive: false });
@@ -792,6 +822,7 @@ export class GameView {
       return;
     }
 
+    if (this.viewLocked) return;
     // Empty table: one finger pans, two fingers zoom.
     this.tableTouches.set(e.pointerId, p);
     if (this.tableTouches.size === 2) {

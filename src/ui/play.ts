@@ -14,6 +14,8 @@ import { giftControls, giftWords } from './gift';
 import { onLayoutChange } from './layout';
 import { keepScreenOn } from './wakelock';
 import { creditLine } from './credit';
+import { isIos } from '../install/hint';
+import { NATIVE } from '../native';
 import { showLoadingFailed } from './failed';
 import { currentBudget } from '../game/budget';
 import { colourName, palette, pieceColours, samplePixels, type Rgb } from '../image/analyze';
@@ -40,11 +42,19 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       </header>
       <div class="play-body">
         <div class="stage"></div>
+        <div class="wide-tools" role="group" aria-label="Plein écran" hidden>
+          <button class="icon view-lock" aria-label="Bloquer la vue" aria-pressed="false">${ICONS.lock}</button>
+          <button class="icon wide-fit" aria-label="Tout voir">${ICONS.fit}</button>
+          <button class="icon wide-off" aria-label="Quitter le plein écran">${ICONS.small}</button>
+        </div>
         <aside class="panel">
           <div class="tray-head">
             <h2>La boîte</h2>
             <span class="tray-count"></span>
-            <button class="tray-all">${ICONS.box}Tout ranger</button>
+            <span class="tray-actions">
+              <button class="tray-all" aria-label="Tout ranger">${ICONS.box}<span class="long">Tout ranger</span><span class="short">Ranger</span></button>
+              <button class="tray-out" aria-label="Tout sortir" disabled>${ICONS.unbox}<span class="long">Tout sortir</span><span class="short">Sortir</span></button>
+            </span>
           </div>
           <div class="colours" role="group" aria-label="Trier La boîte par couleur" hidden></div>
           <div class="tray-slot" aria-label="La boîte : glisse une pièce vers la table pour la sortir"></div>
@@ -53,6 +63,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
             <button class="tool ghost" aria-pressed="false">${ICONS.eye}Modèle</button>
             <button class="tool edges" aria-pressed="false">${ICONS.edges}Bords</button>
             <button class="tool fit">${ICONS.fit}Tout voir</button>
+            <button class="tool view-lock" aria-label="Bloquer la vue" aria-pressed="false">${ICONS.lock}Bloquer</button>
+            <button class="tool wide-on">${ICONS.full}Plein écran</button>
           </div>
         </aside>
       </div>
@@ -228,6 +240,38 @@ export function playScreen(id: string, actions: PlayActions): Screen {
   const edgesBtn = $(el, '.edges');
   edgesBtn.addEventListener('click', () => view?.setEdgesOnly(toggle(edgesBtn)));
   $(el, '.tray-all').addEventListener('click', () => view?.storeAll());
+  const outBtn = $<HTMLButtonElement>(el, '.tray-out');
+  outBtn.addEventListener('click', () => view?.takeAllOut());
+
+  // The view lock has a button among the tools and one in full screen.
+  const lockBtns = [...el.querySelectorAll('.view-lock')];
+  for (const b of lockBtns) {
+    b.addEventListener('click', () => {
+      const on = b.getAttribute('aria-pressed') !== 'true';
+      lockBtns.forEach((x) => x.setAttribute('aria-pressed', String(on)));
+      view?.setViewLocked(on);
+    });
+  }
+
+  /** Full screen: only the table, without the top bar and La boîte. */
+  const setWide = (on: boolean) => {
+    if (el.classList.contains('wide') === on) return;
+    el.classList.toggle('wide', on);
+    $(el, '.wide-tools').hidden = !on;
+    // Also hides the browser's bars where it can. Not on iPad, where dragging
+    // a piece down would leave the browser's full screen.
+    if (on && !NATIVE && !isIos(navigator.userAgent, navigator.maxTouchPoints)) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  };
+  const onFullscreen = () => {
+    if (!document.fullscreenElement) setWide(false);
+  };
+  document.addEventListener('fullscreenchange', onFullscreen);
+  $(el, '.wide-on').addEventListener('click', () => setWide(true));
+  $(el, '.wide-off').addEventListener('click', () => setWide(false));
+  $(el, '.wide-fit').addEventListener('click', () => view?.fitView());
   $(el, '.fit').addEventListener('click', () => view?.fitView());
   $(el, '.watch').addEventListener('click', () => rec && actions.onWatch?.(rec.id));
   $(el, '.back').addEventListener('click', () => actions.onBack());
@@ -329,6 +373,7 @@ export function playScreen(id: string, actions: PlayActions): Screen {
         },
         onComplete: () => {
           pause();
+          setWide(false);
           rec!.completedAt = Date.now();
           board!.recorder = undefined;
           // Saved before the celebration's replay moves the pieces around.
@@ -336,7 +381,10 @@ export function playScreen(id: string, actions: PlayActions): Screen {
           if (rec!.dailyDate) markDailyDone(rec!.dailyDate);
           updateStats();
         },
-        onTray: (n) => (trayCount.textContent = n === 0 ? 'vide' : n === 1 ? '1 pièce' : `${n} pièces`),
+        onTray: (n) => {
+          trayCount.textContent = n === 0 ? 'vide' : n === 1 ? '1 pièce' : `${n} pièces`;
+          outBtn.disabled = n === 0;
+        },
       },
       onLoading: (f) => (label.textContent = `Découpage des pièces… ${Math.round(f * 100)} %`),
     });
@@ -372,6 +420,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
     el,
     destroy: () => {
       destroyed = true;
+      document.removeEventListener('fullscreenchange', onFullscreen);
+      setWide(false);
       pause();
       if (celebrating) endCelebration();
       saveNow();
