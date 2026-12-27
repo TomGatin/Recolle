@@ -42,6 +42,21 @@ test('a finished game can be watched again', async ({ page }) => {
   // The film ends with the puzzle whole, as the game did.
   await page.waitForFunction(() => (window as any).recolle.replay.isComplete(), undefined, { timeout: 30_000 });
   await expect(page.locator('.replay-bar i')).toHaveAttribute('style', /width: 100%/);
+
+  // The video waits for a tap, as Safari asks, then opens the share sheet.
+  await page.evaluate(() => {
+    Object.assign(navigator, {
+      canShare: () => true,
+      share: async (d: { files: File[] }) => {
+        (window as any).shared = { size: d.files[0].size, tapped: navigator.userActivation.isActive };
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Enregistrer la vidéo' }).click();
+  await page.getByRole('button', { name: 'Partager la vidéo' }).click({ timeout: 60_000 });
+  const shared = await page.evaluate(() => (window as any).shared);
+  expect(shared.tapped).toBe(true);
+  expect(shared.size).toBeGreaterThan(1000);
 });
 
 test('a puzzle can be given as a PDF and opened by the person who gets it', async ({ page }) => {
