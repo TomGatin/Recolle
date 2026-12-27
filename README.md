@@ -30,7 +30,7 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 - Two hands at once on a tablet: each finger on a piece drags it; two fingers on the empty table zoom.
 - Optional rotation, chosen when creating a puzzle: pieces start turned and a tap turns them; a piece only snaps once upright.
 - The screen stays on during a game (Wake Lock).
-- Big puzzles stay smooth: pieces are cut in a background worker into a few shared textures, sized to the device's screen (phones get smaller pages and fewer pixels, to stay within their memory); a worker that stops answering for 20 s is replaced by cutting on the page, and a puzzle that cannot be prepared says so with "Réessayer" instead of loading forever; pieces off screen are skipped and placed pieces are drawn as one picture. Open the app with `?debug` to see a frame counter.
+- Big puzzles stay smooth: pieces are cut in a background worker into a few shared textures, sized to the device's screen (phones get smaller pages and fewer pixels, to stay within their memory); a worker that stops answering for 20 s is replaced by cutting on the page, and a puzzle that cannot be prepared says so with "Réessayer" instead of loading forever; pieces off screen are skipped and placed pieces are drawn as one picture. Debug mode (below) shows a frame counter.
 - Three looks, switchable in **Apparence**: Carton (default), Labo photo and Bois peint. They share every screen; the game table changes with them, even mid-game.
 - Three layouts: tablet landscape (side panel), tablet portrait and phone (bottom bar).
 - Guided install: a banner offers one-tap install on Android and shows the steps on iPhone.
@@ -53,7 +53,9 @@ The first `npm run e2e` needs a browser: `npx playwright install chromium`.
 
 Zooming stops before one pixel of the picture covers more than three screen pixels (`maxZoom` in `src/game/budget.ts`), so pieces never look blocky; a piece can always fill at least a quarter of the table.
 
-Add `?debug` to the URL to expose `window.recolle` (board, view and `setTheme`) in the console.
+Add `?debug` to the URL to expose `window.recolle` (board, view and `setTheme`) in the console, with a frame counter in the game.
+
+**Debug mode on a device without a console** (iPad, phone): tap the title "Recolle" on the home screen 20 times. A **Debug** button then stays on every screen, also after a restart: it shows the version, what the browser supports and the latest errors, with **Copier** to send them. **Désactiver** turns it off. The report stays on the device until it is copied, and holds no picture and no file name.
 
 ## Workflow
 
@@ -131,6 +133,7 @@ gh secret set RECOLLE_KEYSTORE_PASSWORD
 | `src/game/board.ts` | Pure logic: positions, groups of joined pieces, snapping, win detection, La boîte and rotation; records every move for the replay (`applyEvent` plays one again). |
 | `src/game/view.ts`, `textures.ts`, `atlas.ts`, `cutter.ts` | PixiJS (WebGL) rendering and gestures. One canvas covers the table and La boîte, so a piece moves between them in one drag; several fingers drag several pieces; pan and pinch on the empty table. Shadows and the board are drawn from the theme. Pieces are packed in texture pages (`atlas.ts`) and drawn in a worker (`cutter.worker.ts`). |
 | `src/theme/` | The three themes (game look in `themes.ts`), saving and applying the chosen one, bundled fonts. Colours and fonts are CSS variables under `[data-theme]` in `src/style.css`. |
+| `src/debug/` | Debug mode: the log of errors (`log.ts`), the 20 taps and the saved switch (`mode.ts`), the report (`panel.ts`). |
 | `src/install/` | Install help banner and the rules deciding which help to show; in the Android app, the update notice. |
 | `src/native/`, `android/` | The Android app: build constants and the Capacitor plugins (`bridge.ts`, loaded only in the app), and the native project. |
 | `src/image/` | Photo import (EXIF orientation), cropping, downscaling to 4096 px at most. |

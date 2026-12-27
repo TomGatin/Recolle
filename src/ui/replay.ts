@@ -9,6 +9,7 @@ import { currentTheme } from '../theme';
 import { $, html, type Screen } from './dom';
 import { ICONS } from './icons';
 import { showLoadingFailed } from './failed';
+import { debugOn } from '../debug/mode';
 
 export interface ReplayActions {
   onBack(): void;
@@ -130,7 +131,7 @@ export function replayScreen(id: string, actions: ReplayActions): Screen {
       recorder?.stop();
     };
     film.hidden = !canFilm;
-    if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { recolle: { replay: board } });
+    if (debugOn()) Object.assign(window, { recolle: { replay: board } });
     $(el, '.loading').hidden = true;
     // Pieces in La boîte are not shown: the film is about the table.
     setPlaying(true);

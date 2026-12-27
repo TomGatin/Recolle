@@ -12,6 +12,7 @@ import * as sound from '../fx/sound';
 import { reducedMotion } from '../game/view';
 import { PlayClock } from '../game/clock';
 import type { PlayActions } from './play';
+import { debugOn } from '../debug/mode';
 
 /**
  * Taquin and swap: the picture cut in squares laid on a grid. A taquin
@@ -253,7 +254,7 @@ export function tilesScreen(rec: PuzzleRecord, actions: PlayActions): Screen {
   updateStats();
   resume();
   if (rec.completedAt) showWin();
-  if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { recolle: { tiles: state, layout } });
+  if (debugOn()) Object.assign(window, { recolle: { tiles: state, layout } });
 
   return {
     el,

@@ -295,6 +295,10 @@ button {
 }
 .home .top h1 {
   font-size: 3rem;
+  /* Quick taps (debug mode) neither zoom nor select the title. */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 [data-theme='labo'] .home .top h1 {
   font-size: 2.1rem;
@@ -1330,7 +1334,55 @@ button.new-btn {
   }
 }
 
-/* Frame counter, shown with ?debug. */
+/* Debug mode: 20 taps on the title of the home screen. */
+.debug-btn {
+  position: fixed;
+  left: calc(env(safe-area-inset-left) + 8px);
+  bottom: calc(env(safe-area-inset-bottom) + 34px);
+  z-index: 60;
+  min-width: 48px;
+  min-height: 48px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font: 600 13px/1.4 system-ui, sans-serif;
+}
+.debug-dialog {
+  width: min(760px, calc(100% - 2 * var(--pad)));
+  max-height: 88dvh;
+  border: none;
+  border-radius: var(--radius);
+  padding: 24px;
+  background: var(--surface);
+  color: var(--surface-text);
+}
+.debug-dialog::backdrop {
+  background: #0007;
+}
+.debug-dialog h2 {
+  margin: 0 0 10px;
+  font-size: 1.2rem;
+}
+.debug-dialog pre {
+  max-height: 55dvh;
+  overflow: auto;
+  margin: 0 0 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #15110d;
+  color: #f3e7d6;
+  font: 13px/1.5 ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.debug-dialog .dialog-actions {
+  flex-wrap: wrap;
+}
+
+/* Frame counter, shown in debug mode. */
 .fps {
   position: fixed;
   left: 8px;

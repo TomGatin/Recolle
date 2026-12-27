@@ -10,6 +10,8 @@ import { installBanner } from '../install/banner';
 import { $, html, type Screen } from './dom';
 import { ICONS } from './icons';
 import { onLayoutChange } from './layout';
+import { tapCounter } from '../debug/mode';
+import { startDebug } from '../debug/panel';
 
 export interface HomeActions {
   onNew(file: File): void;
@@ -57,6 +59,12 @@ export function homeScreen(actions: HomeActions): Screen {
         </div>
       </main>
     </div>`);
+
+  // Hidden way into debug mode, for a device without a console.
+  const tap = tapCounter(20);
+  $(el, '.top h1').addEventListener('click', () => {
+    if (tap(performance.now())) startDebug();
+  });
 
   $(el, '.appearance-btn').addEventListener('click', () => actions.onAppearance());
 

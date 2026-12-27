@@ -17,6 +17,7 @@ import { creditLine } from './credit';
 import { showLoadingFailed } from './failed';
 import { currentBudget } from '../game/budget';
 import { colourName, palette, pieceColours, samplePixels, type Rgb } from '../image/analyze';
+import { debugOn } from '../debug/mode';
 
 export interface PlayActions {
   onBack(): void;
@@ -340,8 +341,8 @@ export function playScreen(id: string, actions: PlayActions): Screen {
       return;
     }
     view = v;
-    // Test hook: opening the app with ?debug exposes the board and the view.
-    if (new URLSearchParams(location.search).has('debug')) {
+    // Test hook: debug mode (or ?debug) exposes the board and the view.
+    if (debugOn()) {
       Object.assign(window, { recolle: { board, view: v, setTheme } });
       // Frame counter: renders per second while something moves.
       const fps = document.createElement('output');
