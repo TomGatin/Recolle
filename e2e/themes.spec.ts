@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createPuzzle } from './helpers';
+import { createPuzzle, PHOTO } from './helpers';
 const theme = (page: import('@playwright/test').Page) => page.evaluate(() => document.documentElement.dataset.theme);
 
 test('Carton is the default look', async ({ page }) => {
@@ -40,4 +40,32 @@ test('the format follows the screen', async ({ page }, info) => {
   await page.goto('./');
   const layout = await page.evaluate(() => document.documentElement.dataset.layout);
   expect(layout).toBe(info.project.name);
+});
+
+test('the previews keep their shape, and the pieces are not squashed', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Apparence' }).click();
+  const box = (await page.locator('.theme-preview').first().boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(1.5, 1);
+});
+
+test('in Bois peint, the cards are clean puzzle pieces', async ({ page }) => {
+  await createPuzzle(page);
+  await page.evaluate(() => (window as any).recolle.setTheme('bois'));
+  await page.getByRole('button', { name: 'Retour' }).click();
+  const piece = page.locator('.bois-piece').first();
+  await expect(piece).toBeVisible();
+  // Nothing may be painted around the piece's outline.
+  expect(await piece.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  expect(await piece.evaluate((e) => getComputedStyle(e).boxShadow)).toBe('none');
+});
+
+test('the create button stays in reach on a low screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.goto('./');
+  await page.locator('input[type=file]').setInputFiles(PHOTO);
+  await page.getByRole('button', { name: "Selon l'image", exact: true }).click();
+  await expect(page.getByRole('button', { name: /Créer le puzzle/ })).toBeInViewport({ ratio: 1 });
+  // The last setting can still be reached above it.
+  await page.getByRole('button', { name: /^Oui/ }).click();
 });

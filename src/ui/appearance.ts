@@ -96,7 +96,7 @@ export function appearanceScreen(actions: AppearanceActions): Screen {
     const t = THEMES[id];
     const option = html(`
       <label class="theme-option">
-        <span class="swatch"><canvas aria-hidden="true"></canvas></span>
+        <span class="theme-preview"><canvas aria-hidden="true"></canvas></span>
         <span class="choose">
           <span class="text"><span class="name"></span><span class="desc"></span></span>
           <input type="radio" name="theme" />
