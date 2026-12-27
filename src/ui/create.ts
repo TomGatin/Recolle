@@ -367,7 +367,8 @@ export function createScreen(file: File, actions: CreateActions, origin?: Pictur
       cy = bitmap.height / 2;
       draw();
     })
-    .catch(() => {
+    .catch((err) => {
+      console.error('Image not readable:', err);
       go.textContent = 'Impossible de lire cette image';
     });
 
