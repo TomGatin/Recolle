@@ -1,9 +1,9 @@
 /**
- * The three looks of the app. They share every screen; a theme only changes
+ * The four looks of the app. They share every screen; a theme only changes
  * colours, the font (both in style.css, under `[data-theme]`) and how the
  * game table is drawn (below, for PixiJS).
  */
-export type ThemeId = 'carton' | 'labo' | 'bois';
+export type ThemeId = 'carton' | 'labo' | 'bois' | 'chocolat';
 
 export const DEFAULT_THEME: ThemeId = 'carton';
 
@@ -87,6 +87,22 @@ export const THEMES: Record<ThemeId, Theme> = {
         slots: { stroke: 0xb4c2f5, width: 0.025 },
       },
       shadow: { color: 0x0f1d5c, alpha: 1, blur: 0, dx: 0, dy: 0.07 },
+      ghostAlpha: 0.3,
+    },
+  },
+  chocolat: {
+    id: 'chocolat',
+    name: 'Chocolat',
+    description: 'Chocolat au lait et coulis de caramel.',
+    chrome: '#EDA23C',
+    game: {
+      table: 0xc4906a,
+      // Only a thin line shows where the picture goes.
+      board: {
+        fill: 0xc4906a,
+        line: { color: 0xf0cfa6, alpha: 1, width: 0.03 },
+      },
+      shadow: { color: 0x7f4e2f, alpha: 1, blur: 0, dx: 0, dy: 0.06 },
       ghostAlpha: 0.3,
     },
   },

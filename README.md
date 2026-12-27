@@ -31,7 +31,7 @@ Recolle is a PWA (installable web app). It runs on Android and iPhone without go
 - Optional rotation, chosen when creating a puzzle: pieces start turned and a tap turns them; a piece only snaps once upright.
 - The screen stays on during a game (Wake Lock).
 - Big puzzles stay smooth: pieces are cut in a background worker into a few shared textures, sized to the device's screen (phones get smaller pages and fewer pixels, to stay within their memory); a worker that stops answering for 20 s is replaced by cutting on the page, and a puzzle that cannot be prepared says so with "Réessayer" instead of loading forever; pieces off screen are skipped and placed pieces are drawn as one picture. Debug mode (below) shows a frame counter.
-- Three looks, switchable in **Apparence**: Carton (default), Labo photo and Bois peint. They share every screen; the game table changes with them, even mid-game.
+- Four looks, switchable in **Apparence**: Carton (default), Labo photo, Bois peint and Chocolat. They share every screen; the game table changes with them, even mid-game.
 - Three layouts: tablet landscape (side panel), tablet portrait and phone (bottom bar).
 - Guided install: a banner offers one-tap install on Android and shows the steps on iPhone.
 - Works offline once installed (except the library); fonts are bundled.

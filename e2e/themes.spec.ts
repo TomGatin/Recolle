@@ -69,3 +69,29 @@ test('the create button stays in reach on a low screen', async ({ page }) => {
   // The last setting can still be reached above it.
   await page.getByRole('button', { name: /^Oui/ }).click();
 });
+
+test('the table and the panel show the theme\'s own colours', async ({ page }) => {
+  await createPuzzle(page);
+  // The see-through canvas once added its colour to the page's, washing it out.
+  const read = async (selector: string, dx: number, dy: number) => {
+    const b = (await page.locator(selector).boundingBox())!;
+    const png = await page.screenshot({ clip: { x: b.x + dx, y: b.y + b.height - dy, width: 1, height: 1 }, scale: 'css' });
+    return page.evaluate(async (b64) => {
+      const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const ctx = new OffscreenCanvas(1, 1).getContext('2d')!;
+      ctx.drawImage(bmp, 0, 0);
+      return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    }, png.toString('base64'));
+  };
+  await page.getByRole('button', { name: 'Tout ranger' }).click();
+  for (const [theme, table, panel] of [
+    ['carton', [46, 90, 75], [201, 173, 134]],
+    ['bois', [35, 66, 200], [26, 52, 168]],
+    ['chocolat', [196, 144, 106], [243, 214, 172]],
+  ] as const) {
+    await page.evaluate((t) => (window as any).recolle.setTheme(t), theme);
+    await page.waitForTimeout(300);
+    expect(await read('.stage', 150, 4)).toEqual(table);
+    expect(await read('.panel', 6, 40)).toEqual(panel);
+  }
+});

@@ -181,7 +181,8 @@ export class GameView {
       // The table and La boîte are painted by the page underneath; a replay
       // paints its own table, so a video of the canvas shows it.
       backgroundAlpha: this.watchOnly ? 1 : 0,
-      background: this.look.table,
+      // Black when see-through: any other colour would add itself to the page's.
+      background: this.watchOnly ? this.look.table : 0x000000,
     });
     this.host.appendChild(this.app.canvas);
     this.app.canvas.classList.add('game-canvas');
