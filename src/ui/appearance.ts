@@ -57,7 +57,7 @@ function drawSwatch(canvas: HTMLCanvasElement, theme: Theme) {
 }
 
 /**
- * Lets people pick one of the three looks. The choice applies at once (the
+ * Lets people pick one of the looks. The choice applies at once (the
  * screen itself changes), so they can try them before leaving.
  */
 export function appearanceScreen(actions: AppearanceActions): Screen {

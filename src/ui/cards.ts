@@ -52,7 +52,7 @@ function fill(li: HTMLElement, { rec, thumb }: CardData, actions: CardActions): 
 
 const DEL = `<button class="icon del" aria-label="Supprimer">${ICONS.trash}</button>`;
 
-/** Carton: the lid of a puzzle box, with the piece count printed big. */
+/** Carton and Chocolat: the lid of a puzzle box, with the piece count printed big. */
 function cartonCard(data: CardData, actions: CardActions): HTMLElement {
   return fill(
     html(`

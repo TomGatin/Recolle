@@ -1,8 +1,8 @@
 import { bridge, NATIVE } from '../native';
 import { Application, BlurFilter, Container, Culler, FillGradient, Graphics, Rectangle, Sprite, Texture } from 'pixi.js';
 import * as sound from '../fx/sound';
-import { flatten, pointInPolygon, type Cubic, type Pt } from '../generator/geometry';
-import { cutLines, isEdgePiece } from '../generator/puzzle';
+import { flatten, pointInPolygon, type Pt } from '../generator/geometry';
+import { isEdgePiece } from '../generator/puzzle';
 import { createRng } from '../generator/rng';
 import type { GameLook } from '../theme/themes';
 import { Board, type SnapResult } from './board';
@@ -181,7 +181,8 @@ export class GameView {
       // The table and La boîte are painted by the page underneath; a replay
       // paints its own table, so a video of the canvas shows it.
       backgroundAlpha: this.watchOnly ? 1 : 0,
-      background: this.look.table,
+      // Black when see-through: any other colour would add itself to the page's.
+      background: this.watchOnly ? this.look.table : 0x000000,
     });
     this.host.appendChild(this.app.canvas);
     this.app.canvas.classList.add('game-canvas');
@@ -263,15 +264,7 @@ export class GameView {
     }
     g.rect(0, 0, W, H).fill({ color: fill });
     if (line.alpha > 0) g.stroke({ color: line.color, alpha: line.alpha, width: line.width * size });
-    const { dieline, cropMarks, slots } = look.board;
-    if (slots) {
-      for (const p of def.pieces) traceCubics(g, p.outline);
-      g.stroke({ color: slots.stroke, width: slots.width * size });
-    }
-    if (dieline) {
-      for (const l of cutLines(def)) traceCubics(g, l, false);
-      g.stroke({ color: dieline.color, alpha: dieline.alpha, width: dieline.width * size });
-    }
+    const { cropMarks } = look.board;
     if (cropMarks) {
       const o = cropMarks.offset * size;
       const l = cropMarks.length * size;
@@ -972,13 +965,6 @@ export class GameView {
     this.cb.onChange(result);
     if (this.board.isComplete()) this.cb.onComplete();
   }
-}
-
-/** Adds a run of cubics to the current Graphics path. */
-function traceCubics(g: Graphics, cubics: Cubic[], closed = true) {
-  g.moveTo(cubics[0][0].x, cubics[0][0].y);
-  for (const [, c1, c2, p] of cubics) g.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, p.x, p.y);
-  if (closed) g.closePath();
 }
 
 /** The system's "reduce motion" setting. */

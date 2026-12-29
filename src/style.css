@@ -24,9 +24,9 @@
   --accent-edge: #c99a00;
   --press: #1d2b26;
   --press-text: #f5c518;
-  --table: #2e5a4b;
-  --panel-bg: #c9ad86;
-  --tray-bg: #ba9c72;
+  --table: #5cb496;
+  --panel-bg: #f7ffd1;
+  --tray-bg: #e8f6bd;
   --tray-inset: inset 0 2px 6px rgba(60, 40, 10, 0.35);
   --radius: 6px;
   --card-shadow: 0 6px 0 #a98c64, 0 7px 14px rgba(40, 30, 15, 0.25);
@@ -55,9 +55,9 @@
   --accent-edge: transparent;
   --press: #d6006f;
   --press-text: #ffffff;
-  --table: #dde1e4;
+  --table: #ffffff;
   --panel-bg: #ffffff;
-  --tray-bg: #eef0f2;
+  --tray-bg: #ffffff;
   --tray-inset: inset 0 0 0 1px rgba(26, 35, 51, 0.1);
   --radius: 0;
   --card-shadow: 0 1px 2px rgba(26, 35, 51, 0.18);
@@ -86,9 +86,9 @@
   --accent-edge: #c48f00;
   --press: #ffc21a;
   --press-text: #0f1d5c;
-  --table: #2342c8;
-  --panel-bg: #1a34a8;
-  --tray-bg: #14298a;
+  --table: #4684ff;
+  --panel-bg: #3d76ff;
+  --tray-bg: #376bff;
   --tray-inset: inset 0 3px 0 rgba(0, 0, 0, 0.25);
   --radius: 16px;
   --card-shadow: 0 5px 0 #0f1d5c;
@@ -98,6 +98,40 @@
   --icon-radius: 50%;
   --icon-shadow: 0 4px 0 #0f1d5c;
   --focus: #ffc21a;
+  color-scheme: light;
+}
+
+[data-theme='chocolat'] {
+  --font: 'Sansita', system-ui, sans-serif;
+  --display-stretch: 100%;
+  --display-weight: 900;
+  --bg: #f3d6ac;
+  --text: #4a2413;
+  --muted: #6b4225;
+  --surface: #fff6e6;
+  --surface-text: #4a2413;
+  --surface-muted: #75492b;
+  --line: #d3a970;
+  --accent: #6d3a21;
+  --accent-text: #fff6e6;
+  --accent-edge: #41200f;
+  --press: #6d3a21;
+  --press-text: #fff6e6;
+  --table: #c4906a;
+  --panel-bg: #f3d6ac;
+  --tray-bg: #fff6e6;
+  --tray-inset: inset 0 4px 0 #dcb988;
+  --radius: 22px;
+  --card-shadow: 0 6px 0 #d3a970;
+  --icon-bg: #fff6e6;
+  --icon-text: #4a2413;
+  --icon-border: none;
+  --icon-radius: 50%;
+  --icon-shadow: none;
+  --focus: #4a2413;
+  /* Caramel running down from the top bar; the picture repeats sideways. */
+  --caramel: #eda23c;
+  --drip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='46'%3E%3Cpath fill='%23eda23c' d='M0 0H400V12L395.0 12V23A13.0 13.0 0 0 1 369.0 23V12L364 12L359.8 12V34A10.8 10.8 0 0 1 338.2 34V12L334 12L327.8 12V24A15.8 15.8 0 0 1 296.2 24V12L290 12L285.0 12V20A13.0 13.0 0 0 1 259.0 20V12L254 12L247.0 12V21A18.0 18.0 0 0 1 211.0 21V12L204 12L198.1 12V30A15.1 15.1 0 0 1 167.9 30V12L162 12L157.2 12V31A12.2 12.2 0 0 1 132.8 31V12L128 12L121.3 12V26A17.3 17.3 0 0 1 86.7 26V12L80 12L75.0 12V18A13.0 13.0 0 0 1 49.0 18V12L44 12L37.8 12V25A15.8 15.8 0 0 1 6.2 25V12L0 12Z'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 
@@ -1229,19 +1263,16 @@ button.new-btn {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  background: var(--table);
-  color: #fff;
-  z-index: 2;
-}
-[data-theme='labo'] .loading {
+  background: var(--bg);
   color: var(--text);
+  z-index: 2;
 }
 .spinner {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 4px solid rgba(255, 255, 255, 0.3);
-  border-top-color: var(--accent);
+  border: 4px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin {
@@ -1337,8 +1368,12 @@ button.new-btn {
   display: grid;
   gap: var(--gap);
 }
-[data-layout^='tablet'] .appearance fieldset {
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+/* Four looks: one row, or two by two. */
+[data-layout='tablet-landscape'] .appearance fieldset {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+[data-layout='tablet-portrait'] .appearance fieldset {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .appearance legend {
   padding: 0;
@@ -1832,4 +1867,62 @@ button.new-btn {
   opacity: 0.75;
   max-width: 50ch;
   overflow-wrap: anywhere;
+}
+
+/* Chocolat: caramel runs from the top bar onto the page or the game table. */
+[data-theme='chocolat'] .top {
+  position: relative;
+  z-index: 1;
+  background: var(--caramel);
+  --muted: var(--text);
+}
+[data-theme='chocolat'] .play .top {
+  box-shadow: none;
+}
+[data-theme='chocolat'] .screen:not(.play) > .top::after {
+  content: '';
+  position: absolute;
+  inset: calc(100% - 1px) 0 auto;
+  height: 46px;
+  background: var(--drip) repeat-x;
+  pointer-events: none;
+}
+/* The content starts below the caramel; the photo to crop needs all its room. */
+[data-theme='chocolat'] .screen:not(.play) > main,
+[data-theme='chocolat'] .library-body {
+  padding-top: 52px;
+}
+[data-theme='chocolat'] .create > .top::after {
+  display: none;
+}
+[data-theme='chocolat'] .stage {
+  background: var(--drip) repeat-x, var(--table);
+}
+[data-theme='chocolat'] .new-btn:not(.library-btn) {
+  background: #a8663f;
+  color: #fff;
+  box-shadow: 0 6px 0 #7b4527;
+}
+[data-theme='chocolat'] .panel {
+  border-radius: 28px 28px 0 0;
+}
+[data-theme='chocolat'][data-layout='tablet-landscape'] .panel {
+  border-radius: 28px 0 0 0;
+}
+/* Buttons like pralines. */
+[data-theme='chocolat'] .tool {
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: 0 5px 0 var(--accent-edge);
+}
+[data-theme='chocolat'] .tool[aria-pressed='true'] {
+  background: var(--caramel);
+  color: var(--text);
+  box-shadow: 0 5px 0 #b87415;
+}
+[data-theme='chocolat'] .library-btn .badge {
+  background: var(--accent);
+  color: var(--accent-text);
 }
