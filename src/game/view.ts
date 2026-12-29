@@ -264,11 +264,7 @@ export class GameView {
     }
     g.rect(0, 0, W, H).fill({ color: fill });
     if (line.alpha > 0) g.stroke({ color: line.color, alpha: line.alpha, width: line.width * size });
-    const { dieline, cropMarks, slots } = look.board;
-    if (slots) {
-      for (const p of def.pieces) traceCubics(g, p.outline);
-      g.stroke({ color: slots.stroke, width: slots.width * size });
-    }
+    const { dieline, cropMarks } = look.board;
     if (dieline) {
       for (const l of cutLines(def)) traceCubics(g, l, false);
       g.stroke({ color: dieline.color, alpha: dieline.alpha, width: dieline.width * size });

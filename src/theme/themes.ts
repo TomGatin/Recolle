@@ -20,8 +20,6 @@ export interface GameLook {
     dieline?: { color: number; alpha: number; width: number };
     /** Printer's crop marks at the board's corners. */
     cropMarks?: { color: number; length: number; offset: number };
-    /** Each piece's empty slot, like a wooden puzzle tray. */
-    slots?: { stroke: number; width: number };
   };
   /** Shadow under the free pieces: blur 0 gives a hard, toy-like shadow. */
   shadow: { color: number; alpha: number; blur: number; dx: number; dy: number };
@@ -46,7 +44,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     description: 'Boîte en carton et tapis de feutre.',
     chrome: '#C9AD86',
     game: {
-      table: 0x2e5a4b,
+      table: 0x5cb496,
       board: {
         fill: 0x386a59,
         line: { color: 0xffffff, alpha: 0.18, width: 0.03 },
@@ -61,7 +59,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     description: 'Tirages photo et traits de coupe.',
     chrome: '#DDE1E4',
     game: {
-      table: 0xdde1e4,
+      table: 0xffffff,
       board: {
         frame: { color: 0xffffff, margin: 0.18, radius: 0 },
         fill: 0xf3f4f6,
@@ -79,12 +77,11 @@ export const THEMES: Record<ThemeId, Theme> = {
     description: 'Couleurs vives, comme un jouet en bois.',
     chrome: '#2342C8',
     game: {
-      table: 0x2342c8,
+      table: 0x4684ff,
       board: {
         frame: { color: 0xffc21a, margin: 0.25, radius: 0.3 },
         fill: 0xdce4ff,
         line: { color: 0x0f1d5c, alpha: 0.15, width: 0.02 },
-        slots: { stroke: 0xb4c2f5, width: 0.025 },
       },
       shadow: { color: 0x0f1d5c, alpha: 1, blur: 0, dx: 0, dy: 0.07 },
       ghostAlpha: 0.3,

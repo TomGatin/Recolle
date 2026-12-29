@@ -28,11 +28,11 @@ test('the game table follows a theme change mid-game', async ({ page }) => {
   // The page paints the table; the canvas draws the board with the theme's look.
   const table = () => page.locator('.stage').evaluate((e) => getComputedStyle(e).backgroundColor);
   const board = () => page.evaluate(() => (window as any).recolle.view.look.board.fill as number);
-  expect(await table()).toBe('rgb(46, 90, 75)');
+  expect(await table()).toBe('rgb(92, 180, 150)');
   expect(await board()).toBe(0x386a59);
   await page.evaluate(() => (window as any).recolle.setTheme('labo'));
   // The page's colours may change over a frame or two.
-  await expect.poll(table).toBe('rgb(221, 225, 228)');
+  await expect.poll(table).toBe('rgb(255, 255, 255)');
   await expect.poll(board).toBe(0xf3f4f6);
 });
 
@@ -85,8 +85,8 @@ test('the table and the panel show the theme\'s own colours', async ({ page }) =
   };
   await page.getByRole('button', { name: 'Tout ranger' }).click();
   for (const [theme, table, panel] of [
-    ['carton', [46, 90, 75], [201, 173, 134]],
-    ['bois', [35, 66, 200], [26, 52, 168]],
+    ['carton', [92, 180, 150], [247, 255, 209]],
+    ['bois', [70, 132, 255], [61, 118, 255]],
     ['chocolat', [196, 144, 106], [243, 214, 172]],
   ] as const) {
     await page.evaluate((t) => (window as any).recolle.setTheme(t), theme);
