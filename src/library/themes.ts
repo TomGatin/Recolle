@@ -18,7 +18,8 @@ export const LIBRARY_THEMES: LibraryTheme[] = [
   { id: 'montagne', label: 'Montagne', wikimedia: ['incategory:"Featured pictures of mountains"'], query: 'mountains' },
   { id: 'mer', label: 'Mer et plages', wikimedia: ['incategory:"Featured pictures of beaches"'], query: 'beach sea' },
   { id: 'fleurs', label: 'Fleurs', wikimedia: ['incategory:"Featured pictures of flowers"'], query: 'flowers garden' },
-  { id: 'gateaux', label: 'Gâteaux', wikimedia: ['incategory:"Quality images" intitle:cake', 'incategory:"Quality images" intitle:torte'], query: 'cake pastry dessert' },
+  // Commons also calls dried dung, a fungus and a wax model "cake".
+  { id: 'gateaux', label: 'Gâteaux', wikimedia: ['incategory:"Quality images" intitle:cake -dung -daldinia -wax'], query: 'cake pastry dessert' },
   { id: 'villes', label: 'Villes', wikimedia: ['incategory:"Featured pictures of cityscapes"'], query: 'city old town' },
   { id: 'tableaux', label: 'Tableaux', wikimedia: ['incategory:"Featured pictures of paintings from France|Featured pictures of paintings from the Netherlands|Featured pictures of paintings from Italy|Featured pictures of paintings from Japan|Featured pictures of paintings from Spain|Featured pictures of paintings from Belgium|Featured pictures of paintings from Austria|Featured pictures of paintings from Denmark"'] },
   { id: 'espace', label: 'Espace', wikimedia: ['incategory:"Featured pictures of galaxies|Featured pictures of nebulae|Featured pictures of aurora"'], query: 'galaxy nebula stars' },
